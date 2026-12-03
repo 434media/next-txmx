@@ -9,6 +9,10 @@ initBotId({
       method: "POST",
     },
     {
+      path: "/api/fan-signup",
+      method: "POST",
+    },
+    {
       path: "/api/iconic-series-inquiry",
       method: "POST",
     },
