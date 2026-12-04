@@ -133,6 +133,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string,
     displayName?: string
   ) => {
+    // Bot check and server-side address check before the account is created (SP-7, app/api/fan-signup).
+    const check = await fetch("/api/fan-signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    })
+    if (!check.ok) throw new Error("Sign-up refused")
     const cred = await createUserWithEmailAndPassword(auth, email, password)
     track("sign_up", { method: "password" })
     const name = displayName?.trim()
