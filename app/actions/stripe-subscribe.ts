@@ -3,9 +3,8 @@
 import type Stripe from "stripe"
 import { getStripe } from "../../lib/stripe"
 import { FAN_ACCOUNTS_ENABLED } from "../../lib/feature-flags"
-import { getAuth } from "firebase-admin/auth"
 import { getUserByUid, updateUserSubscription } from "../../lib/server/users"
-import "../../lib/firebase-admin"
+import { auth } from "../../lib/firebase-admin"
 
 async function getOrCreateBlackCardProduct(stripe: Stripe): Promise<string> {
   const products = await stripe.products.list({ limit: 100 })
@@ -31,7 +30,7 @@ export async function createSubscriptionIntent(idToken: string) {
     throw new Error("Memberships are closed")
   }
 
-  const decoded = await getAuth().verifyIdToken(idToken)
+  const decoded = await auth.verifyIdToken(idToken)
   const user = await getUserByUid(decoded.uid)
 
   if (!user) {

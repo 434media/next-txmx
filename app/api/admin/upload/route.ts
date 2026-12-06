@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getStorage } from 'firebase-admin/storage'
-import { getApps } from 'firebase-admin/app'
-import '../../../../lib/firebase-admin'
+import { adminApp } from '../../../../lib/firebase-admin'
 import { getAdminSession } from '../../../../lib/admin-auth'
 
 const ALLOWED_MIME_PREFIXES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']
@@ -71,12 +70,10 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // The default app: lib/firebase-admin.ts may also create a 'staff' app.
-    const app = getApps().find((a) => a.name === '[DEFAULT]')
     // TXMX_MEDIA_BUCKET keeps uploads in the bucket the site's images already
     // live in (groovy-ego's, public read) when the fan project moves; it falls
     // back to the Firebase project's own bucket.
-    const bucket = getStorage(app).bucket(
+    const bucket = getStorage(adminApp()).bucket(
       process.env.TXMX_MEDIA_BUCKET || process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
     )
 

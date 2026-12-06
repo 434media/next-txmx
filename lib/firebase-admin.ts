@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { initializeApp, getApps, cert, type App } from 'firebase-admin/app'
-import { getFirestore } from 'firebase-admin/firestore'
+import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { getAuth } from 'firebase-admin/auth'
 import { isKeyless, keylessCredential, keylessFirestore } from './gcp-keyless'
 
@@ -72,9 +72,21 @@ function getApp(): App {
   })
 }
 
-const app = getApp()
-const firestore = isKeyless() ? keylessFirestore('txmx') : getFirestore(app, 'txmx')
-const auth = getAuth(app)
+// Nothing connects when this module loads. Each export is created on first use,
+// so a build, or a Preview deployment with no Google credentials (TSK-23: no
+// production identity on previews), can import any route without throwing;
+// only a request that actually reaches Firestore or Auth fails there.
+
+/** The default firebase-admin app, created on first call. */
+export function adminApp(): App {
+  return getApp()
+}
+
+let firestoreInstance: Firestore | undefined
+function getFirestoreInstance(): Firestore {
+  firestoreInstance ??= isKeyless() ? keylessFirestore('txmx') : getFirestore(getApp(), 'txmx')
+  return firestoreInstance
+}
 
 /**
  * Staff (admin) ID tokens are verified against 434's staff project, not the
@@ -84,6 +96,7 @@ const auth = getAuth(app)
  * is set, staff tokens are checked against the main project, as before.
  */
 function getStaffApp(): App {
+  const app = getApp()
   const staffProjectId = process.env.STAFF_FIREBASE_PROJECT_ID
   if (!staffProjectId || staffProjectId === process.env.FIREBASE_PROJECT_ID) return app
   return (
@@ -91,6 +104,25 @@ function getStaffApp(): App {
     initializeApp({ credential: app.options.credential, projectId: staffProjectId }, 'staff')
   )
 }
-const staffAuth = getAuth(getStaffApp())
+
+/**
+ * Stand in for the real object until a property is read, then create it and
+ * forward to it. Methods are bound to the real object, so `firestore.collection(...)`
+ * and `auth.verifyIdToken(...)` behave exactly as before.
+ */
+function lazy<T extends object>(create: () => T): T {
+  let real: T | undefined
+  return new Proxy({} as T, {
+    get(_target, prop) {
+      real ??= create()
+      const value = Reflect.get(real, prop, real)
+      return typeof value === 'function' ? value.bind(real) : value
+    },
+  })
+}
+
+const firestore = lazy(getFirestoreInstance)
+const auth = lazy(() => getAuth(getApp()))
+const staffAuth = lazy(() => getAuth(getStaffApp()))
 
 export { firestore, auth, staffAuth }
