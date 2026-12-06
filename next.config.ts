@@ -133,6 +133,14 @@ const nextConfig: NextConfig = {
 
   images: {
     remotePatterns: [
+      // The site's media bucket (lib/media.ts).
+      {
+        protocol: "https",
+        hostname: "firebasestorage.googleapis.com",
+        pathname: "/v0/b/c434-txmx.firebasestorage.app/**",
+      },
+      // groovy-ego's bucket: Firestore image URLs still point here until they
+      // are rewritten to the media bucket. Remove both entries after that.
       {
         protocol: "https",
         hostname: "storage.googleapis.com",

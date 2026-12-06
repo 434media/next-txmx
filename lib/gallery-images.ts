@@ -6,6 +6,7 @@
 // 434-context's `04 Build/build_gallery.py`, which also writes
 // gallery-manifest.json. That file is generated — never hand-edited.
 import manifest from './gallery-manifest.json'
+import { mediaUrl } from './media'
 
 // TypeScript types for gallery images
 export type GalleryCategory = "all" | "red-carpet" | "honorees" | "music" | "reception"
@@ -17,20 +18,25 @@ export interface GalleryImage {
   /** The photo's dimensions as displayed (after orientation), for its aspect ratio before load. */
   width: number
   height: number
-  /** URL prefix; each size lives at `${base}/${width}.webp` and `.jpg`. */
+  /** Object path prefix in the media bucket; each size lives at `${base}/${width}.webp` and `.jpg`. */
   base: string
   /** Delivered widths, ascending. Never upscaled, so a narrow source ends at its own width. */
   widths: number[]
 }
 
-// The manifest stores each image's path relative to one shared base URL.
+// The manifest stores each image's path relative to one shared base URL. Only
+// the object path is kept from that URL (after the bucket name): the files are
+// served from the site's media bucket through mediaUrl() (lib/media.ts),
+// whichever bucket the manifest was generated against.
+const BASE_PATH = new URL(manifest.base).pathname.split('/').slice(2).join('/')
+
 export const GALLERY: GalleryImage[] = manifest.images.map((im) => ({
   id: im.id,
   alt: im.alt,
   category: im.category as GalleryImage["category"],
   width: im.width,
   height: im.height,
-  base: manifest.base + im.path,
+  base: BASE_PATH + im.path,
   widths: im.widths,
 }))
 
@@ -40,13 +46,13 @@ export const GALLERY_IMAGES: GalleryImage[] = []
 
 /** `srcset` over every delivered width, in WebP or the JPEG fallback. */
 export function gallerySrcSet(image: GalleryImage, ext: "webp" | "jpg"): string {
-  return image.widths.map((w) => `${image.base}/${w}.${ext} ${w}w`).join(", ")
+  return image.widths.map((w) => `${mediaUrl(`${image.base}/${w}.${ext}`)} ${w}w`).join(", ")
 }
 
 /** The smallest delivered JPEG at least `width` wide, or the largest there is. */
 export function galleryImageSrc(image: GalleryImage, width: number): string {
   const w = image.widths.find((d) => d >= width) ?? image.widths[image.widths.length - 1]
-  return `${image.base}/${w}.jpg`
+  return mediaUrl(`${image.base}/${w}.jpg`)
 }
 
 /**
@@ -55,5 +61,5 @@ export function galleryImageSrc(image: GalleryImage, width: number): string {
  * created, so a plain link saves the file instead of opening it.
  */
 export function galleryDownloadSrc(image: GalleryImage): string {
-  return `${image.base}/${image.widths[image.widths.length - 1]}.jpg`
+  return mediaUrl(`${image.base}/${image.widths[image.widths.length - 1]}.jpg`)
 }

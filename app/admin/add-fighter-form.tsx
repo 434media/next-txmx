@@ -542,7 +542,7 @@ export default function AddFighterForm({ onSuccess, existingGyms = [] }: AddFigh
               )}
               {/* OR paste URL */}
               <p className="text-gray-400 text-xs text-center">— or paste a URL —</p>
-              <input name="profileImageUrl" className={inputClass} placeholder="https://storage.googleapis.com/..." />
+              <input name="profileImageUrl" className={inputClass} placeholder="https://firebasestorage.googleapis.com/..." />
             </div>
           </div>
         </div>

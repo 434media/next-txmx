@@ -1,9 +1,10 @@
 import Link from "next/link"
 import Image from "next/image"
 import type { FightNight, FightNightStatus } from "../../app/actions/fightnight"
+import { mediaUrl } from "../../lib/media"
 
 const FALLBACK_FLYER =
-  "https://firebasestorage.googleapis.com/v0/b/groovy-ego-462522-v2.firebasestorage.app/o/txmx%2Ffightnight.PNG?alt=media"
+  mediaUrl("txmx/fightnight.PNG")
 
 const STATUS_META: Record<
   FightNightStatus,

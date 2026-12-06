@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
+import Image from "next/image"
 import { useAuth } from "../../lib/auth-context"
 import { FAN_ACCOUNTS_ENABLED } from "../../lib/feature-flags"
 import {
@@ -10,10 +11,11 @@ import {
 } from "../../app/actions/season-standings"
 import { Section, Eyebrow } from "./section"
 import SignUpForm from "./sign-up-form"
+import { mediaUrl } from "../../lib/media"
 
 // Real TXMX fight-night photography for the full-bleed band.
 const JOIN_IMAGE =
-  "https://firebasestorage.googleapis.com/v0/b/groovy-ego-462522-v2.firebasestorage.app/o/txmx%2Fbam-crowd.jpg?alt=media"
+  mediaUrl("txmx/bam-crowd.webp")
 
 interface FeaturedRef {
   slug: string
@@ -60,12 +62,12 @@ export default function HubAccountCta({ featured }: HubAccountCtaProps) {
         {/* Photo — right. object-cover fills the panel; the panel always has
             height from grid stretch / min-h so it can't collapse. */}
         <div className="relative order-1 md:order-2 min-h-80 md:min-h-0 bg-neutral-100">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Image
             src={JOIN_IMAGE}
             alt="Fans playing the TXMX fan game at a live fight night"
-            className="absolute inset-0"
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            fill
+            sizes="(min-width: 1152px) 576px, (min-width: 768px) 50vw, 100vw"
+            className="object-cover"
           />
         </div>
       </div>

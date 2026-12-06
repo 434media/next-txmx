@@ -11,6 +11,7 @@ import { useAuth } from "../lib/auth-context"
 import { FAN_ACCOUNTS_ENABLED } from "../lib/feature-flags"
 import NotificationBell from "./notification-bell"
 import type { FightNight } from "../app/actions/fightnight"
+import { mediaUrl } from "../lib/media"
 
 interface SlideOutModalProps {
   isOpen: boolean
@@ -69,7 +70,7 @@ export default function SlideOutModal({ isOpen, onClose, onAuthClick, activeFigh
             {/* Header */}
             <div className="flex items-center justify-between mb-10">
               <Image
-                src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/TXMXBack.svg"
+                src={mediaUrl("txmx/txmx-back.webp")}
                 alt="TXMX Boxing Logo"
                 width={100}
                 height={50}

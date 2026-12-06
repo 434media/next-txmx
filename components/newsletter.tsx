@@ -3,6 +3,7 @@
 import type React from "react"
 import { useState, useRef } from "react"
 import Image from "next/image"
+import { mediaUrl } from "../lib/media"
 
 interface NewsletterProps {
   onSuccess?: () => void
@@ -110,7 +111,7 @@ export function Newsletter({
           <div className="text-center">
             <div className="flex justify-center mb-4">
               <Image
-                src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/TXMXBack.svg"
+                src={mediaUrl("txmx/txmx-back.webp")}
                 alt="TXMX Boxing Logo"
                 width={140}
                 height={70}
@@ -143,7 +144,7 @@ export function Newsletter({
           <div className={`text-center ${mobile ? "mb-3" : "mb-4"}`}>
             <div className={`flex justify-center ${mobile ? "mb-3" : "mb-4"}`}>
               <Image
-                src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/TXMXBack.svg"
+                src={mediaUrl("txmx/txmx-back.webp")}
                 alt="TXMX Boxing Logo"
                 width={logoSize.width}
                 height={logoSize.height}
@@ -182,7 +183,7 @@ export function Newsletter({
           <div className="text-center">
             <div className="flex justify-center mb-4">
               <Image
-                src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/TXMXBack.svg"
+                src={mediaUrl("txmx/txmx-back.webp")}
                 alt="TXMX Boxing Logo"
                 width={140}
                 height={70}
@@ -262,7 +263,7 @@ export function Newsletter({
         <div className={`text-center ${mobile ? "mb-3" : "mb-4"}`}>
           <div className={`flex justify-center ${mobile ? "mb-3" : "mb-4"}`}>
             <Image
-              src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/TXMXBack.svg"
+              src={mediaUrl("txmx/txmx-back.webp")}
               alt="TXMX Boxing Logo"
               width={logoSize.width}
               height={logoSize.height}

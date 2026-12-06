@@ -22,6 +22,7 @@ import {
   getUserSeasonStanding,
   type SeasonStanding,
 } from "../app/actions/season-standings"
+import { mediaUrl } from "../lib/media"
 
 interface NavbarProps {
   onMenuClick: () => void
@@ -96,7 +97,7 @@ export default function Navbar({ onMenuClick, activeFightNight = null }: NavbarP
             aria-label="TXMX Boxing Home"
           >
             <Image
-              src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/TXMXDistressedTransparent.png"
+              src={mediaUrl("iconic-series/TXMXDistressedTransparent.png")}
               alt="TXMX Logo"
               width={160}
               height={44}
