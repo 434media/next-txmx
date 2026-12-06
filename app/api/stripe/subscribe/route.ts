@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getAuth } from "firebase-admin/auth"
+import { auth } from "../../../../lib/firebase-admin"
 import { getStripe } from "../../../../lib/stripe"
 import { FAN_ACCOUNTS_ENABLED } from "../../../../lib/feature-flags"
 import { getUserByUid, updateUserSubscription } from "../../../../lib/server/users"
@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
   const token = authHeader.slice(7)
 
   try {
-    const decoded = await getAuth().verifyIdToken(token)
+    const decoded = await auth.verifyIdToken(token)
     const user = await getUserByUid(decoded.uid)
 
     if (!user) {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getAuth } from "firebase-admin/auth"
+import { auth } from "../../../../lib/firebase-admin"
 import { getOrCreateUser } from "../../../actions/users"
 import { FAN_ACCOUNTS_ENABLED } from "../../../../lib/feature-flags"
 
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   const token = authHeader.slice(7)
 
   try {
-    const decoded = await getAuth().verifyIdToken(token)
+    const decoded = await auth.verifyIdToken(token)
     // `decoded.name` / `decoded.picture` are standard Firebase profile fields
     // populated when the user signed in via a provider (Google) or after an
     // updateProfile() call. Walk-in guests sign in with a custom token whose

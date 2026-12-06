@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getStorage } from 'firebase-admin/storage'
-import { getApps } from 'firebase-admin/app'
-import '../../../../lib/firebase-admin'
+import { adminApp } from '../../../../lib/firebase-admin'
 import { getAdminSession } from '../../../../lib/admin-auth'
 import { MEDIA_BUCKET, mediaUrl } from '../../../../lib/media'
 
@@ -72,10 +71,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // The default app: lib/firebase-admin.ts may also create a 'staff' app.
-    const app = getApps().find((a) => a.name === '[DEFAULT]')
     // The site's media bucket (lib/media.ts), in this Firebase project.
-    const bucket = getStorage(app).bucket(MEDIA_BUCKET)
+    const bucket = getStorage(adminApp()).bucket(MEDIA_BUCKET)
 
     // Generate a safe filename. The extension comes from the validated content
     // type, never from the uploaded name.
