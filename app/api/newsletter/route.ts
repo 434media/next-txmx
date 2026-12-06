@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { addPendingMember } from "../../../lib/server/mailchimp-newsletter"
 import { firestore } from "../../../lib/firebase-admin"
 import { checkBotId } from "botid/server"
 
@@ -30,7 +31,17 @@ export async function POST(request: Request) {
       await ref.set({ email: normalized, source: "txmx", createdAt: now, updatedAt: now })
     }
 
-    return NextResponse.json({ message: "Newsletter subscription successful" }, { status: 200 })
+    // Double opt-in (SP-7): the address joins the Mailchimp audience as pending, and Mailchimp emails a confirmation
+    // link. `confirm` tells the form to ask the visitor to click it. Firestore stays the site's own record.
+    const mailchimp = await addPendingMember(normalized)
+    if (mailchimp === "failed") {
+      return NextResponse.json({ error: "We couldn't add you right now. Try again in a moment." }, { status: 502 })
+    }
+
+    return NextResponse.json(
+      { message: "Newsletter subscription successful", confirm: mailchimp === "pending" },
+      { status: 200 },
+    )
   } catch (error) {
     console.error("Error subscribing to newsletter:", error)
     return NextResponse.json(

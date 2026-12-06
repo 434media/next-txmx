@@ -23,6 +23,8 @@ export function Newsletter({
   const [email, setEmail] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
+  // Double opt-in (SP-7): a new address must click the link Mailchimp emails before it is on the list.
+  const [needsConfirm, setNeedsConfirm] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [shake, setShake] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
@@ -77,12 +79,13 @@ export function Newsletter({
         throw new Error(errorMessage)
       }
 
-      await response.json()
+      const data = await response.json()
+      setNeedsConfirm(data?.confirm === true)
       setEmail("")
       setIsSuccess(true)
       formRef.current?.reset()
       onSuccess?.()
-      setTimeout(() => setIsSuccess(false), 6000)
+      setTimeout(() => setIsSuccess(false), 8000)
     } catch (error) {
       console.error("Error subscribing to newsletter:", error)
       if (error instanceof TypeError && error.message.includes("fetch")) {
@@ -119,13 +122,15 @@ export function Newsletter({
                 priority
               />
             </div>
-            <p className="text-lg font-bold text-white">Welcome to the fight!</p>
+            <p className="text-lg font-bold text-white">{needsConfirm ? "Almost there!" : "Welcome to the fight!"}</p>
           </div>
           <div className="relative p-6 bg-black text-white border-2 border-white">
             <div className="text-center">
-              <div className="text-white font-bold text-xl tracking-wider mb-3">SUCCESS!</div>
+              <div className="text-white font-bold text-xl tracking-wider mb-3">{needsConfirm ? "ONE MORE STEP" : "SUCCESS!"}</div>
               <div className="text-gray-300 text-sm font-medium leading-relaxed">
-                You're now part of the TXMX family. Get ready for exclusive drops and insider access.
+                {needsConfirm
+                  ? "Check your email and click the link to confirm your subscription."
+                  : "You're now part of the TXMX family. Get ready for exclusive drops and insider access."}
               </div>
             </div>
           </div>
@@ -161,10 +166,12 @@ export function Newsletter({
                 <CheckIcon className={`${mobile ? "h-5 w-5" : "h-6 w-6"} text-white`} />
               </div>
               <h3 className={`${mobile ? "text-base" : "text-lg"} font-bold text-black mb-2 tracking-wide`}>
-                WELCOME TO THE FIGHT!
+                {needsConfirm ? "ALMOST THERE!" : "WELCOME TO THE FIGHT!"}
               </h3>
               <p className={`text-gray-700 text-xs font-medium`}>
-                Get ready for exclusive drops and insider access to the ring.
+                {needsConfirm
+                  ? "Check your email and click the link to confirm your subscription."
+                  : "Get ready for exclusive drops and insider access to the ring."}
               </p>
             </div>
           </div>
