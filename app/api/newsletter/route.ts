@@ -1,8 +1,7 @@
-import { NextResponse, after } from "next/server"
+import { NextResponse } from "next/server"
 import { firestore } from "../../../lib/firebase-admin"
 import { checkBotId } from "botid/server"
 import { isEmailShape } from "../../../lib/email-shape"
-import { requestWelcome } from "../../../lib/server/welcome"
 
 /**
  * Newsletter signup capture. System of record is the `txmx` Firestore DB
@@ -31,8 +30,6 @@ export async function POST(request: Request) {
       await ref.set({ email: normalized, source: "txmx", updatedAt: now }, { merge: true })
     } else {
       await ref.set({ email: normalized, source: "txmx", createdAt: now, updatedAt: now })
-      // A new sign-up gets the welcome (SP-7), sent by 434media.com after this response.
-      after(() => requestWelcome(normalized, "txmx"))
     }
 
     return NextResponse.json({ message: "Newsletter subscription successful" }, { status: 200 })

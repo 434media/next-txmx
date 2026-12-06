@@ -1,11 +1,9 @@
 "use server"
 
-import { after } from "next/server"
 import { firestore } from "../../lib/firebase-admin"
 import { verifyFanIdToken } from "../../lib/fan-auth"
 import { requireAdmin } from "../../lib/admin-auth"
 import { emailsForUids } from "../../lib/server/fan-emails"
-import { requestWelcome } from "../../lib/server/welcome"
 
 export interface UserRecord {
   uid: string
@@ -122,12 +120,6 @@ export async function getOrCreateUser(
   }
 
   await ref.set(user)
-  // A new fan account gets the welcome (SP-7), sent by 434media.com after this call returns. Only an account the fan
-  // made (email and password, or Google): a walk-in guest's account is made by staff with a custom token.
-  const provider = decoded.firebase?.sign_in_provider
-  if (email && (provider === "password" || provider === "google.com")) {
-    after(() => requestWelcome(email, "txmxfan"))
-  }
   return user
 }
 
