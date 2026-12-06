@@ -139,18 +139,6 @@ const nextConfig: NextConfig = {
         hostname: "firebasestorage.googleapis.com",
         pathname: "/v0/b/c434-txmx.firebasestorage.app/**",
       },
-      // groovy-ego's bucket: Firestore image URLs still point here until they
-      // are rewritten to the media bucket. Remove both entries after that.
-      {
-        protocol: "https",
-        hostname: "storage.googleapis.com",
-        pathname: "/groovy-ego-462522-v2.firebasestorage.app/**",
-      },
-      {
-        protocol: "https",
-        hostname: "firebasestorage.googleapis.com",
-        pathname: "/v0/b/groovy-ego-462522-v2.firebasestorage.app/**",
-      },
       {
         protocol: "https",
         hostname: "images.unsplash.com",
