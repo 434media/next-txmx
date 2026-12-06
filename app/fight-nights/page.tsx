@@ -16,6 +16,7 @@ import SeasonBoard from "../../components/fight-nights/season-board"
 import HubFaq from "../../components/fight-nights/hub-faq"
 import { Section, Eyebrow } from "../../components/fight-nights/section"
 import { FAN_ACCOUNTS_ENABLED } from "../../lib/feature-flags"
+import { hasAdminCredentials } from "../../lib/firebase-admin"
 
 export const metadata: Metadata = {
   title: "Fight Nights | TXMX Boxing",
@@ -44,12 +45,15 @@ export const metadata: Metadata = {
 export const revalidate = 300
 
 export default async function FightNightsHubPage() {
+  // A Preview deployment has no server credentials (TSK-23): it renders the
+  // hub with no events or standings rather than failing the build.
+  const live = hasAdminCredentials()
   const [featured, upcomingRaw, pastRaw, leaders, lastEvent] = await Promise.all([
-    getActiveFightNight(),
-    getUpcomingFightNights(),
-    getPastFightNights(),
-    getSeasonStandings(10),
-    getLastCompletedFightNight(),
+    live ? getActiveFightNight() : null,
+    live ? getUpcomingFightNights() : [],
+    live ? getPastFightNights() : [],
+    live ? getSeasonStandings(10) : [],
+    live ? getLastCompletedFightNight() : null,
   ])
 
   // Winner of the most recent completed event — powers the recap spotlight.
