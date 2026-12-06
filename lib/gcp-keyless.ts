@@ -74,6 +74,49 @@ export const keylessCredential: Credential = {
   },
 }
 
+/**
+ * Upload one new object with the keyless credential, through the Cloud Storage
+ * JSON API. firebase-admin's getStorage() refuses a custom credential, as its
+ * Firestore does (only a key or Application Default Credentials), so the admin
+ * upload route cannot use it once keyless is on. `ifGenerationMatch=0` makes
+ * this create-only: it never overwrites an existing object.
+ */
+export async function keylessUpload(
+  bucket: string,
+  name: string,
+  data: Buffer,
+  metadata: { contentType: string; cacheControl: string }
+): Promise<void> {
+  const { access_token } = await keylessCredential.getAccessToken()
+  const boundary = `txmx-${crypto.randomUUID()}`
+  const body = Uint8Array.from(
+    Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+          `${JSON.stringify({ name, ...metadata })}\r\n` +
+          `--${boundary}\r\nContent-Type: ${metadata.contentType}\r\n\r\n`
+      ),
+      data,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ])
+  )
+  const res = await fetch(
+    `https://storage.googleapis.com/upload/storage/v1/b/${encodeURIComponent(bucket)}/o` +
+      `?uploadType=multipart&ifGenerationMatch=0`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${access_token}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`,
+      },
+      body,
+    }
+  )
+  if (!res.ok) {
+    throw new Error(`Cloud Storage upload failed: ${res.status} ${(await res.text()).slice(0, 300)}`)
+  }
+}
+
 const keylessDbs = new Map<string, Firestore>()
 
 /** Firestore on the keyless credential. Omit databaseId for the '(default)' database. */

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getStorage } from 'firebase-admin/storage'
 import { adminApp } from '../../../../lib/firebase-admin'
+import { isKeyless, keylessUpload } from '../../../../lib/gcp-keyless'
 import { getAdminSession } from '../../../../lib/admin-auth'
 import { MEDIA_BUCKET, mediaUrl } from '../../../../lib/media'
 
@@ -71,9 +72,6 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // The site's media bucket (lib/media.ts), in this Firebase project.
-    const bucket = getStorage(adminApp()).bucket(MEDIA_BUCKET)
-
     // Generate a safe filename. The extension comes from the validated content
     // type, never from the uploaded name.
     const ext = EXT_FOR_TYPE[contentType] || 'jpg'
@@ -98,13 +96,15 @@ export async function POST(request: NextRequest) {
 
     const buffer = Buffer.from(await file.arrayBuffer())
 
-    const fileRef = bucket.file(safeName)
-    await fileRef.save(buffer, {
-      metadata: {
-        contentType,
-        cacheControl: 'public, max-age=31536000, immutable',
-      },
-    })
+    const metadata = { contentType, cacheControl: 'public, max-age=31536000, immutable' }
+    // The site's media bucket (lib/media.ts). Production is keyless (Vercel
+    // OIDC), which firebase-admin's getStorage() refuses, so it uploads through
+    // the Cloud Storage API directly; a deployment with a key keeps getStorage().
+    if (isKeyless()) {
+      await keylessUpload(MEDIA_BUCKET, safeName, buffer, metadata)
+    } else {
+      await getStorage(adminApp()).bucket(MEDIA_BUCKET).file(safeName).save(buffer, { metadata })
+    }
 
     // No makePublic(): the organization forbids public objects. The file is
     // readable through the Firebase download URL, which storage.rules allows
