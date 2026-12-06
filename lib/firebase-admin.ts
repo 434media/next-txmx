@@ -77,6 +77,20 @@ function getApp(): App {
 // production identity on previews), can import any route without throwing;
 // only a request that actually reaches Firestore or Auth fails there.
 
+/**
+ * Whether this deployment has any server credential: keyless, the full key, or
+ * the legacy trio. False on Preview deployments (TSK-23), where pages that read
+ * Firestore while they prerender show their empty state instead of failing the
+ * build. Always true in production.
+ */
+export function hasAdminCredentials(): boolean {
+  return !!(
+    isKeyless() ||
+    process.env.GOOGLE_SERVICE_ACCOUNT_KEY ||
+    (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY)
+  )
+}
+
 /** The default firebase-admin app, created on first call. */
 export function adminApp(): App {
   return getApp()

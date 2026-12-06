@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { getSeasonStandings } from "../actions/season-standings"
 import LeaderboardClient from "./leaderboard-client"
+import { hasAdminCredentials } from "../../lib/firebase-admin"
 
 export const metadata: Metadata = {
   title: "Leaderboard | Top-Ranked TXMX Fans",
@@ -28,7 +29,8 @@ export const metadata: Metadata = {
 }
 
 export default async function LeaderboardPage() {
-  const leaderboard = await getSeasonStandings(100)
+  // No server credentials on a Preview deployment (TSK-23): an empty board.
+  const leaderboard = hasAdminCredentials() ? await getSeasonStandings(100) : []
 
   return (
     <main className="relative min-h-screen bg-white font-sans pt-24 pb-16">
