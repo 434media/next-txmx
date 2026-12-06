@@ -14,9 +14,10 @@ import HeroCta from "./hero-cta"
 import RecapView from "./recap-view"
 import HowItWorks from "../../../components/fight-nights/how-it-works"
 import Countdown from "../../../components/fight-nights/countdown"
+import { mediaUrl } from "../../../lib/media"
 
 const FALLBACK_FLYER =
-  "https://firebasestorage.googleapis.com/v0/b/groovy-ego-462522-v2.firebasestorage.app/o/txmx%2Ffightnight.PNG?alt=media"
+  mediaUrl("txmx/fightnight.PNG")
 
 const SITE_URL = "https://www.txmxboxing.com"
 

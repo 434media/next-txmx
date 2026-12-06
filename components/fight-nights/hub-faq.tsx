@@ -1,10 +1,12 @@
 import Link from "next/link"
+import Image from "next/image"
 import { Section } from "./section"
 import { FAN_ACCOUNTS_ENABLED } from "../../lib/feature-flags"
+import { mediaUrl } from "../../lib/media"
 
 // Real TXMX fight-night photography for the background.
 const FAQ_IMAGE =
-  "https://firebasestorage.googleapis.com/v0/b/groovy-ego-462522-v2.firebasestorage.app/o/txmx%2Fsolution.jpg?alt=media"
+  mediaUrl("txmx/solution.webp")
 
 /**
  * Short FAQ answering the first-timer's blocking questions, closing the page as
@@ -44,13 +46,13 @@ export default function HubFaq() {
     <Section>
       <div className="relative overflow-hidden rounded-xl border border-neutral-200 bg-neutral-900 md:min-h-[480px]">
         {/* Background photo */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <Image
           src={FAQ_IMAGE}
           alt=""
           aria-hidden
-          className="absolute inset-0"
-          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          fill
+          sizes="(min-width: 1152px) 1152px, 100vw"
+          className="object-cover"
         />
         {/* Legibility scrim — darkest on the left where the questions sit, fading
             right so the photo still reads. */}

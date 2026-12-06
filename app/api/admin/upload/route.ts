@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getStorage } from 'firebase-admin/storage'
 import { adminApp } from '../../../../lib/firebase-admin'
 import { getAdminSession } from '../../../../lib/admin-auth'
+import { MEDIA_BUCKET, mediaUrl } from '../../../../lib/media'
 
 const ALLOWED_MIME_PREFIXES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']
 const ALLOWED_EXTENSIONS: Record<string, string> = {
@@ -70,12 +71,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // TXMX_MEDIA_BUCKET keeps uploads in the bucket the site's images already
-    // live in (groovy-ego's, public read) when the fan project moves; it falls
-    // back to the Firebase project's own bucket.
-    const bucket = getStorage(adminApp()).bucket(
-      process.env.TXMX_MEDIA_BUCKET || process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
-    )
+    // The site's media bucket (lib/media.ts), in this Firebase project.
+    const bucket = getStorage(adminApp()).bucket(MEDIA_BUCKET)
 
     // Generate a safe filename. The extension comes from the validated content
     // type, never from the uploaded name.
@@ -109,12 +106,10 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    // Make publicly accessible
-    await fileRef.makePublic()
-
-    const publicUrl = `https://storage.googleapis.com/${bucket.name}/${safeName}`
-
-    return NextResponse.json({ url: publicUrl })
+    // No makePublic(): the organization forbids public objects. The file is
+    // readable through the Firebase download URL, which storage.rules allows
+    // for this folder.
+    return NextResponse.json({ url: mediaUrl(safeName) })
   } catch (error) {
     console.error('Upload error:', error)
     return NextResponse.json({ error: 'Upload failed' }, { status: 500 })

@@ -1,3 +1,4 @@
+import { mediaUrl } from "./media"
 const SITE_URL = 'https://www.txmxboxing.com'
 
 /**
@@ -31,8 +32,8 @@ export function generateEventJsonLd() {
       },
     },
     image: [
-      'https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/ROAC.png',
-      'https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/champswhite.png',
+      mediaUrl("iconic-series/ROAC.png"),
+      mediaUrl("iconic-series/champswhite.png"),
     ],
     organizer: [
       {
@@ -116,7 +117,7 @@ export function generateOrganizationJsonLd() {
     url: SITE_URL,
     logo: {
       '@type': 'ImageObject',
-      url: 'https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/TXMXDistressedTransparent.png',
+      url: mediaUrl("iconic-series/TXMXDistressedTransparent.png"),
       width: 1200,
       height: 600,
     },

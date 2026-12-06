@@ -1,6 +1,7 @@
 "use client"
 
 import Image from "next/image"
+import { mediaUrl } from "../lib/media"
 
 export default function HeroSection() {
 
@@ -13,10 +14,11 @@ export default function HeroSection() {
         loop
         playsInline
         preload="metadata"
+        poster={mediaUrl("txmx/home-hero-poster.webp")}
         className="absolute inset-0 w-full h-full object-cover"
         style={{ objectPosition: "center center" }}
       >
-        <source src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/TXMX%20Hero%20Banner.mp4" type="video/mp4" />
+        <source src={mediaUrl("txmx/home-hero.mp4")} type="video/mp4" />
         <track kind="captions" />
       </video>
 
@@ -49,7 +51,7 @@ export default function HeroSection() {
 
           {/* Logo */}
           <Image
-            src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/TXMXBack.svg"
+            src={mediaUrl("txmx/txmx-back.webp")}
             alt="TXMX Boxing"
             width={600}
             height={300}

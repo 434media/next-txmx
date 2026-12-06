@@ -1,0 +1,14 @@
+rules_version = '2';
+// c434-txmx's Storage bucket holds the site's media (lib/media.ts). Anyone may
+// read one file by its download URL in these folders. Nobody may list the
+// bucket or write through the client SDKs; admin uploads use the Admin SDK
+// (app/api/admin/upload), which these rules do not govern.
+// Published in the Firebase console 2026-12-05; keep this file in step with it.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{prefix}/{path=**} {
+      allow get: if prefix in ['txmx', 'iconic-series', 'fighters', '8count', 'fan-cards', 'fightnights', 'records'];
+      allow list, write: if false;
+    }
+  }
+}

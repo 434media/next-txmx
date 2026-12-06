@@ -75,8 +75,8 @@ export default function ClientLayout({
         {/* Every hero image on the site is served from this bucket, so open
             the connection alongside the HTML instead of paying DNS + TLS
             once the first <img> is discovered. */}
-        <link rel="preconnect" href="https://storage.googleapis.com" crossOrigin="" />
-        <link rel="dns-prefetch" href="https://storage.googleapis.com" />
+        <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossOrigin="" />
+        <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com" />
 
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
