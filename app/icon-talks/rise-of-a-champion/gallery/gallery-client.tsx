@@ -8,6 +8,7 @@ import GalleryUnlockForm from "../../../../components/gallery/gallery-unlock-for
 import ImageModal from "../../../../components/gallery/image-modal"
 import GalleryPicture from "../../../../components/gallery/gallery-picture"
 import { GALLERY_EMAIL_GATE_ENABLED } from "../../../../lib/feature-flags"
+import { mediaUrl } from "../../../../lib/media"
 
 // Fills its square tile. Inline rather than h-full: global-styles.tsx sets
 // `img, video { height: auto }`, which overrides height utilities.
@@ -125,7 +126,7 @@ export default function GalleryClient() {
             {/* Logo */}
             <div className="-mt-16 md:-mt-24 text-center">
               <Image
-                src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/ROAC.png"
+                src={mediaUrl("iconic-series/ROAC.png")}
                 alt="Rise of a Champion"
                 width={400}
                 height={120}
@@ -212,7 +213,7 @@ export default function GalleryClient() {
                   aspect ratio is stable. */}
               <div className="mx-auto w-44 md:w-56">
                 <Image
-                  src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/ROAC.png"
+                  src={mediaUrl("iconic-series/ROAC.png")}
                   alt="Rise of a Champion"
                   width={400}
                   height={120}
@@ -308,28 +309,28 @@ export default function GalleryClient() {
               <p className="text-white/30 text-xs tracking-widest font-semibold uppercase leading-relaxed mb-6">Presented by</p>
               <div className="flex items-center justify-center gap-8 flex-wrap">
                 <Image
-                  src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-434.png"
+                  src={mediaUrl("iconic-series/flyers-63-434.png")}
                   alt="434 Media"
                   width={80}
                   height={40}
                     className="h-12 w-auto object-contain brightness-0 invert opacity-90 hover:opacity-100 transition-opacity"
                 />
                 <Image
-                  src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-icon.png"
+                  src={mediaUrl("iconic-series/flyers-63-icon.png")}
                   alt="Icon to iCan"
                   width={80}
                   height={40}
                   className="h-12 w-auto object-contain opacity-90 hover:opacity-100 transition-opacity"
                 />
                 <Image
-                  src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-WATSON.png"
+                  src={mediaUrl("iconic-series/flyers-63-WATSON.png")}
                   alt="Team Watson"
                   width={80}
                   height={40}
                   className="h-12 w-auto object-contain brightness-0 invert opacity-90 hover:opacity-100 transition-opacity"
                 />
                 <Image
-                  src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-driven.png"
+                  src={mediaUrl("iconic-series/flyers-63-driven.png")}
                   alt="Life Driven"
                   width={80}
                   height={40}

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getStorage } from 'firebase-admin/storage'
-import { getApps } from 'firebase-admin/app'
-import '../../../../lib/firebase-admin'
+import { adminApp } from '../../../../lib/firebase-admin'
+import { isKeyless, keylessUpload } from '../../../../lib/gcp-keyless'
 import { getAdminSession } from '../../../../lib/admin-auth'
+import { MEDIA_BUCKET, mediaUrl } from '../../../../lib/media'
 
 const ALLOWED_MIME_PREFIXES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']
 const ALLOWED_EXTENSIONS: Record<string, string> = {
@@ -71,15 +72,6 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // The default app: lib/firebase-admin.ts may also create a 'staff' app.
-    const app = getApps().find((a) => a.name === '[DEFAULT]')
-    // TXMX_MEDIA_BUCKET keeps uploads in the bucket the site's images already
-    // live in (groovy-ego's, public read) when the fan project moves; it falls
-    // back to the Firebase project's own bucket.
-    const bucket = getStorage(app).bucket(
-      process.env.TXMX_MEDIA_BUCKET || process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
-    )
-
     // Generate a safe filename. The extension comes from the validated content
     // type, never from the uploaded name.
     const ext = EXT_FOR_TYPE[contentType] || 'jpg'
@@ -104,20 +96,20 @@ export async function POST(request: NextRequest) {
 
     const buffer = Buffer.from(await file.arrayBuffer())
 
-    const fileRef = bucket.file(safeName)
-    await fileRef.save(buffer, {
-      metadata: {
-        contentType,
-        cacheControl: 'public, max-age=31536000, immutable',
-      },
-    })
+    const metadata = { contentType, cacheControl: 'public, max-age=31536000, immutable' }
+    // The site's media bucket (lib/media.ts). Production is keyless (Vercel
+    // OIDC), which firebase-admin's getStorage() refuses, so it uploads through
+    // the Cloud Storage API directly; a deployment with a key keeps getStorage().
+    if (isKeyless()) {
+      await keylessUpload(MEDIA_BUCKET, safeName, buffer, metadata)
+    } else {
+      await getStorage(adminApp()).bucket(MEDIA_BUCKET).file(safeName).save(buffer, { metadata })
+    }
 
-    // Make publicly accessible
-    await fileRef.makePublic()
-
-    const publicUrl = `https://storage.googleapis.com/${bucket.name}/${safeName}`
-
-    return NextResponse.json({ url: publicUrl })
+    // No makePublic(): the organization forbids public objects. The file is
+    // readable through the Firebase download URL, which storage.rules allows
+    // for this folder.
+    return NextResponse.json({ url: mediaUrl(safeName) })
   } catch (error) {
     console.error('Upload error:', error)
     return NextResponse.json({ error: 'Upload failed' }, { status: 500 })

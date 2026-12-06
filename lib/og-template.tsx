@@ -1,10 +1,11 @@
 import { ImageResponse } from 'next/og'
+import { mediaUrl } from "./media"
 
 export const OG_SIZE = { width: 1200, height: 630 }
 export const OG_CONTENT_TYPE = 'image/png'
 
 const LOGO_URL =
-  'https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/TXMXDistressedTransparent.png'
+  mediaUrl("iconic-series/TXMXDistressedTransparent.png")
 
 async function fetchLogoDataUri(): Promise<string | null> {
   try {

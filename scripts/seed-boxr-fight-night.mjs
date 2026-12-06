@@ -66,7 +66,7 @@ const fightNightData = {
   doorsAt: '',
   firstBellAt: '',
   status: 'announced',
-  flyerUrl: 'https://firebasestorage.googleapis.com/v0/b/groovy-ego-462522-v2.firebasestorage.app/o/txmx%2Ffightnight.PNG?alt=media',
+  flyerUrl: 'https://firebasestorage.googleapis.com/v0/b/c434-txmx.firebasestorage.app/o/txmx%2Ffightnight.PNG?alt=media',
   prizeLabel: 'BOXR Station prize pack',
   prizeDetails: 'Top finisher on the leaderboard at the end of the night takes home a prize from BOXR Station.',
   promoCopy:

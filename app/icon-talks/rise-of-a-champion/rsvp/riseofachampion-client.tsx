@@ -2,20 +2,25 @@
 
 import Image from 'next/image'
 import { GALLERY_IMAGES, galleryImageSrc } from '../../../../lib/gallery-images'
+import { mediaUrl } from "../../../../lib/media"
 
 export default function RiseOfAChampionClient() {
   return (
     <div className="min-h-screen bg-black relative">
-      {/* Background Image */}
-      <div 
-        className="fixed inset-0 z-0"
-        style={{
-          backgroundImage: 'url(https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/BG.png)',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          backgroundAttachment: 'fixed'
-        }}
-      />
+      {/* Background Image, through next/image like the iconic-series page: it
+          is resized to the viewport, and the `fixed inset-0` wrapper pins it
+          the way `background-attachment: fixed` did. */}
+      <div className="fixed inset-0 z-0">
+        <Image
+          src={mediaUrl("iconic-series/BG.webp")}
+          alt=""
+          aria-hidden="true"
+          fill
+          sizes="100vw"
+          className="object-cover object-center"
+          priority
+        />
+      </div>
       
       {/* Dark Overlay */}
       <div className="fixed inset-0 bg-black/60 z-0" />
@@ -35,7 +40,7 @@ export default function RiseOfAChampionClient() {
               {/* Hero Logo at Top - touching the champions image */}
               <div className="w-full max-w-4xl mb-0 pb-0 -mt-24">
                 <Image
-                  src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/ROAC.png"
+                  src={mediaUrl("iconic-series/ROAC.png")}
                   alt="Rise of a Champion"
                   width={1200}
                   height={400}
@@ -47,7 +52,7 @@ export default function RiseOfAChampionClient() {
               {/* Champions Image Below - touching the logo */}
               <div className="w-full max-w-5xl -mt-88">
                 <Image
-                  src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/awardsv6.png"
+                  src={mediaUrl("iconic-series/awardsv6.png")}
                   alt="San Antonio Champions"
                   width={1200}
                   height={600}
@@ -61,7 +66,7 @@ export default function RiseOfAChampionClient() {
               {/* Hero Image - Full Width */}
               <div className="relative w-full">
                 <Image
-                  src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/vip-invite-mobile.png"
+                  src={mediaUrl("iconic-series/vip-invite-mobile.png")}
                   alt="Rise of a Champion"
                   width={800}
                   height={400}
@@ -165,7 +170,7 @@ export default function RiseOfAChampionClient() {
               <div className="grid grid-cols-4 gap-4 items-center">
                 <a href="https://www.434media.com" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center">
                   <Image
-                    src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-434.png"
+                    src={mediaUrl("iconic-series/flyers-63-434.png")}
                     alt="434 Media"
                     width={80}
                     height={80}
@@ -174,7 +179,7 @@ export default function RiseOfAChampionClient() {
                 </a>
                 <a href="https://www.icontalks.com" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center">
                   <Image
-                    src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-icon.png"
+                    src={mediaUrl("iconic-series/flyers-63-icon.png")}
                     alt="Icon ICAN"
                     width={80}
                     height={80}
@@ -183,7 +188,7 @@ export default function RiseOfAChampionClient() {
                 </a>
                 <a href="https://www.instagram.com/samwatsongolfclassic/" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center">
                   <Image
-                    src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-WATSON.png"
+                    src={mediaUrl("iconic-series/flyers-63-WATSON.png")}
                     alt="Team Watson"
                     width={80}
                     height={80}
@@ -192,7 +197,7 @@ export default function RiseOfAChampionClient() {
                 </a>
                 <a href="https://www.lifedriven.org/" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center">
                   <Image
-                    src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-driven.png"
+                    src={mediaUrl("iconic-series/flyers-63-driven.png")}
                     alt="LIFEONMY"
                     width={80}
                     height={80}
@@ -207,7 +212,7 @@ export default function RiseOfAChampionClient() {
               <div className="max-w-4xl mx-auto grid grid-cols-4 gap-8 items-center">
                 <a href="https://www.434media.com" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center">
                   <Image
-                    src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-434.png"
+                    src={mediaUrl("iconic-series/flyers-63-434.png")}
                     alt="434 Media"
                     width={140}
                     height={140}
@@ -216,7 +221,7 @@ export default function RiseOfAChampionClient() {
                 </a>
                 <a href="https://www.icontalks.com" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center">
                   <Image
-                    src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-icon.png"
+                    src={mediaUrl("iconic-series/flyers-63-icon.png")}
                     alt="Icon ICAN"
                     width={140}
                     height={140}
@@ -225,7 +230,7 @@ export default function RiseOfAChampionClient() {
                 </a>
                 <a href="https://www.instagram.com/samwatsongolfclassic/" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center">
                   <Image
-                    src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-WATSON.png"
+                    src={mediaUrl("iconic-series/flyers-63-WATSON.png")}
                     alt="Team Watson"
                     width={140}
                     height={140}
@@ -234,7 +239,7 @@ export default function RiseOfAChampionClient() {
                 </a>
                 <a href="https://www.lifedriven.org/" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center">
                   <Image
-                    src="https://storage.googleapis.com/groovy-ego-462522-v2.firebasestorage.app/iconic-series/flyers-63-driven.png"
+                    src={mediaUrl("iconic-series/flyers-63-driven.png")}
                     alt="LIFEONMY"
                     width={140}
                     height={140}

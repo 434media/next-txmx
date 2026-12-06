@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { getFighters } from "../actions/fighters"
 import FightersClient from "./fighters-client"
+import { hasAdminCredentials } from "../../lib/firebase-admin"
 
 export const metadata: Metadata = {
   title: "Fighter Directory | TDLR-Licensed Texas Boxers",
@@ -28,7 +29,8 @@ export const metadata: Metadata = {
 }
 
 export default async function FightersPage() {
-  const fighters = await getFighters()
+  // No server credentials on a Preview deployment (TSK-23): an empty list.
+  const fighters = hasAdminCredentials() ? await getFighters() : []
 
   return (
     <main className="relative min-h-screen bg-black font-sans pt-24 pb-16">

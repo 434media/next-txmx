@@ -133,15 +133,11 @@ const nextConfig: NextConfig = {
 
   images: {
     remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "storage.googleapis.com",
-        pathname: "/groovy-ego-462522-v2.firebasestorage.app/**",
-      },
+      // The site's media bucket (lib/media.ts).
       {
         protocol: "https",
         hostname: "firebasestorage.googleapis.com",
-        pathname: "/v0/b/groovy-ego-462522-v2.firebasestorage.app/**",
+        pathname: "/v0/b/c434-txmx.firebasestorage.app/**",
       },
       {
         protocol: "https",

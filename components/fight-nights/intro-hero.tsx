@@ -2,12 +2,13 @@
 
 import { useRef, useState } from "react"
 import { FAN_ACCOUNTS_ENABLED } from "../../lib/feature-flags"
+import { mediaUrl } from "../../lib/media"
 
 // Real TXMX brand assets (same footage used by the retired Scorecard hero).
 const VIDEO_SRC =
-  "https://firebasestorage.googleapis.com/v0/b/groovy-ego-462522-v2.firebasestorage.app/o/txmx%2Fethanedit2.mp4?alt=media"
+  mediaUrl("txmx/fight-nights-intro.mp4")
 const POSTER_SRC =
-  "https://firebasestorage.googleapis.com/v0/b/groovy-ego-462522-v2.firebasestorage.app/o/txmx%2Fscorecard-poster.png?alt=media"
+  mediaUrl("txmx/scorecard-poster.webp")
 
 /**
  * Permanent intro hero for the Fight Nights hub — text left, video right, in
