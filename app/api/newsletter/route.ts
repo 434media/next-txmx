@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { firestore } from "../../../lib/firebase-admin"
 import { checkBotId } from "botid/server"
+import { isEmailShape } from "../../../lib/email-shape"
 
 /**
  * Newsletter signup capture. System of record is the `txmx` Firestore DB
@@ -14,7 +15,8 @@ export async function POST(request: Request) {
     }
 
     const { email } = await request.json()
-    if (!email || typeof email !== "string" || !email.includes("@")) {
+    // The address's shape, checked on the server (SP-7): one "@", a dotted domain, no spaces, 254 characters at most.
+    if (typeof email !== "string" || !isEmailShape(email.trim())) {
       return NextResponse.json({ error: "A valid email is required" }, { status: 400 })
     }
 
