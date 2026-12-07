@@ -11,6 +11,8 @@ export default function Footer() {
   const [email, setEmail] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
+  // Double opt-in (SP-7): a new address must click the link Mailchimp emails before it is on the list.
+  const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -39,9 +41,10 @@ export default function Footer() {
       const data = await res.json()
       if (res.ok) {
         setEmail("")
+        setConfirm(data.confirm === true)
         setSuccess(true)
-        // Reset after 5s so users who scroll back see the form again
-        setTimeout(() => setSuccess(false), 5000)
+        // Reset after 8s so users who scroll back see the form again
+        setTimeout(() => setSuccess(false), 8000)
       } else {
         throw new Error(data.error || "Failed to join")
       }
@@ -104,7 +107,9 @@ export default function Footer() {
                     Somos Boxeo
                   </p>
                   <p className="text-white/65 text-xs font-medium leading-5">
-                    You're on the list. Keep an eye on your inbox.
+                    {confirm
+                      ? "Almost there. Check your email and click the link to confirm."
+                      : "You're on the list. Keep an eye on your inbox."}
                   </p>
                 </div>
               </div>
