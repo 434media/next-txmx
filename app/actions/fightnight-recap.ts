@@ -6,6 +6,7 @@ import { requireAdmin } from '../../lib/admin-auth'
 import { getFightNight } from './fightnight'
 import { type FightNightStanding } from './fightnight-standings'
 import { getStandingsWithEmails, getPrizesWithEmails } from '../../lib/server/fan-emails'
+import { assertEmailSent } from '../../lib/email-send-result'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 const EMAIL_FROM = 'Marcos Resendez <noreply@send.434media.com>'
@@ -26,9 +27,11 @@ interface RecapResult {
  * Email every fight-night participant a personal recap: their final
  * standing, picks won, plus the top finishers and prize line.
  *
- * Idempotent — each standing doc gets a `recapEmailSentAt` timestamp on a
- * successful send, and subsequent calls skip those users. Safe to re-run
- * if a partial batch fails.
+ * Idempotent — each standing doc gets a `recapEmailSentAt` timestamp only
+ * once Resend accepts the send, and subsequent calls skip those users. A
+ * rejected send (Resend returns it in `error`, it does not throw) is counted
+ * in `errors`, gets no timestamp, and is retried by the next run (M20). Safe
+ * to re-run if a partial batch fails.
  */
 export async function sendFightNightRecap(
   fightNightId: string,
@@ -81,7 +84,9 @@ export async function sendFightNightRecap(
     const firstName = s.displayName?.split(' ')[0] || 'Champ'
 
     try {
-      await resend.emails.send({
+      // Throws when Resend rejects the send, so the timestamp below is never
+      // written for an email that did not go out.
+      assertEmailSent(await resend.emails.send({
         from: EMAIL_FROM,
         replyTo: REPLY_TO,
         to: s.email,
@@ -104,7 +109,7 @@ export async function sendFightNightRecap(
             ? { label: prize.prizeLabel, claimInstructions }
             : null,
         }),
-      })
+      }))
 
       await firestore
         .collection('fightNights')
@@ -114,14 +119,16 @@ export async function sendFightNightRecap(
         .update({ recapEmailSentAt: new Date().toISOString() })
 
       sent++
-      // Pace sends to keep under Resend's throughput cap.
-      if (i < standings.length - 1) await sleep(SEND_DELAY_MS)
     } catch (err) {
       errors++
       if (!firstError) {
         firstError = err instanceof Error ? err.message : String(err)
       }
     }
+    // Pace every attempt, failed ones too, to keep under Resend's throughput
+    // cap: a rate-limited send now counts as an error, and the next one should
+    // not go straight back into the limit.
+    if (i < standings.length - 1) await sleep(SEND_DELAY_MS)
   }
 
   return { sent, skipped, errors, firstError }
