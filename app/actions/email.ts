@@ -5,6 +5,7 @@ import 'server-only'
 // called from server code (the Stripe webhook and notifyFightNightWinners).
 
 import { Resend } from "resend"
+import { assertEmailSent } from "../../lib/email-send-result"
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -28,7 +29,8 @@ export async function sendSubscriptionConfirmation(
 ) {
   const firstName = escapeHtml(displayName?.split(" ")[0] || "Champ")
 
-  await resend.emails.send({
+  // Resend reports a failed send in `error` without throwing (M20).
+  assertEmailSent(await resend.emails.send({
     from: EMAIL_FROM,
     replyTo: REPLY_TO,
     to: email,
@@ -110,7 +112,7 @@ export async function sendSubscriptionConfirmation(
 </body>
 </html>
     `.trim(),
-  })
+  }))
 }
 
 // ── Event Night Templates ────────────────────────────────
@@ -139,7 +141,8 @@ export async function sendEventWelcomeEmail(
   const firstName = escapeHtml(displayName?.split(" ")[0] || "Champ")
   const eventUrl = `https://www.txmxboxing.com/${event.urlPath || "events"}/${event.eventId}`
 
-  await resend.emails.send({
+  // Resend reports a failed send in `error` without throwing (M20).
+  assertEmailSent(await resend.emails.send({
     from: EMAIL_FROM,
     replyTo: REPLY_TO,
     to: email,
@@ -217,7 +220,7 @@ export async function sendEventWelcomeEmail(
 </body>
 </html>
     `.trim(),
-  })
+  }))
 }
 
 /**
@@ -245,7 +248,8 @@ export async function sendEventWinnerEmail(
           ? "3rd place"
           : `#${details.position}`
 
-  await resend.emails.send({
+  // Resend reports a failed send in `error` without throwing (M20).
+  assertEmailSent(await resend.emails.send({
     from: EMAIL_FROM,
     replyTo: REPLY_TO,
     to: email,
@@ -319,7 +323,7 @@ export async function sendEventWinnerEmail(
 </body>
 </html>
     `.trim(),
-  })
+  }))
 }
 
 /**
@@ -327,6 +331,10 @@ export async function sendEventWinnerEmail(
  * The caller supplies email + position + prize details (looked up from the event
  * leaderboard + users collection). Idempotency is the caller's responsibility —
  * don't double-tap the admin button.
+ *
+ * A winner is 'sent' only once Resend accepts the email; a rejected send
+ * throws in sendEventWinnerEmail and comes back as 'error' (M20), so the admin
+ * sees who did not get their claim instructions and can send again.
  */
 export async function sendEventWinnerEmailsBatch(
   event: EventEmailContext,
@@ -373,8 +381,10 @@ export async function sendEventWinnerEmailsBatch(
       })
       sent++
       results.push({ displayName: w.displayName, email: w.email, status: 'sent' })
-    } catch {
+    } catch (err) {
       errors++
+      // The error code only: no address in the logs (Security Policy 7.1).
+      console.error('[sendEventWinnerEmailsBatch] send failed:', (err as { code?: string })?.code ?? 'unknown')
       results.push({ displayName: w.displayName, email: w.email, status: 'error' })
     }
   }

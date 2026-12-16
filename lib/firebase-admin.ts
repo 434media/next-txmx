@@ -102,17 +102,42 @@ function getFirestoreInstance(): Firestore {
   return firestoreInstance
 }
 
+/** Thrown by `staffAuth` when the staff project is not configured. */
+export class StaffProjectError extends Error {
+  readonly code = 'txmx/staff-project-not-configured'
+  constructor(message: string) {
+    super(message)
+    this.name = 'StaffProjectError'
+  }
+}
+
 /**
  * Staff (admin) ID tokens are verified against 434's staff project, not the
  * fan project (Security Policy 7.4): a fan account under an admin's address
  * gets nothing. Verification is by public key only, so this app needs no
- * credential of its own beyond the main app's. Until STAFF_FIREBASE_PROJECT_ID
- * is set, staff tokens are checked against the main project, as before.
+ * credential of its own beyond the main app's.
+ *
+ * Fails closed (independent review 2026-12-09, L10). When
+ * STAFF_FIREBASE_PROJECT_ID is unset, or names the fan project (the
+ * FIREBASE_PROJECT_ID the main app runs on, or the browser's
+ * NEXT_PUBLIC_FIREBASE_PROJECT_ID, where anyone may sign up), `staffAuth`
+ * throws StaffProjectError and every staff sign-in is refused. It used to fall
+ * back to the fan project without a word.
  */
 function getStaffApp(): App {
+  const staffProjectId = process.env.STAFF_FIREBASE_PROJECT_ID?.trim()
+  if (!staffProjectId) {
+    throw new StaffProjectError(
+      'STAFF_FIREBASE_PROJECT_ID is not set, so staff sign-in is refused rather than checked against the public fan project.'
+    )
+  }
+  const fanProjectIds = [process.env.FIREBASE_PROJECT_ID, process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID]
+  if (fanProjectIds.some((id) => id?.trim() === staffProjectId)) {
+    throw new StaffProjectError(
+      'STAFF_FIREBASE_PROJECT_ID names the public fan project, so staff sign-in is refused.'
+    )
+  }
   const app = getApp()
-  const staffProjectId = process.env.STAFF_FIREBASE_PROJECT_ID
-  if (!staffProjectId || staffProjectId === process.env.FIREBASE_PROJECT_ID) return app
   return (
     getApps().find((a) => a.name === 'staff') ??
     initializeApp({ credential: app.options.credential, projectId: staffProjectId }, 'staff')

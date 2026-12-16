@@ -27,8 +27,11 @@ googleProvider.setCustomParameters({ prompt: "select_account" })
 // may create an account. Staff sign in to 434's staff project
 // (NEXT_PUBLIC_STAFF_FIREBASE_*, groovy-ego), where sign-up is off, and the
 // server verifies admin tokens against that project only
-// (lib/firebase-admin.ts staffAuth). Until the staff variables are set, staff
-// use the main app, exactly as before.
+// (lib/firebase-admin.ts staffAuth). Without the staff variables the browser
+// falls back to the main app, but the server still refuses those tokens: it
+// verifies admin tokens against the staff project only, and fails closed when
+// STAFF_FIREBASE_PROJECT_ID is unset. No admin session can come from the fan
+// project.
 const staffConfig = {
   apiKey: process.env.NEXT_PUBLIC_STAFF_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_STAFF_FIREBASE_AUTH_DOMAIN,
