@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "test": "node --test lib/__tests__/*.test.mjs",
     "backfill:tdlr": "node scripts/tdlr-backfill-settlement.mjs",
     "backfill:tdlr:write": "node scripts/tdlr-backfill-settlement.mjs --write"

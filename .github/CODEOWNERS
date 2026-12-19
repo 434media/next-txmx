@@ -1,0 +1,30 @@
+# Review and merge in four lanes (434-context, 06 Standards/434_Contributor_Standard.md §10).
+#
+# This file is the lane map. A path owned by @434media/founder is lane 1 (rule changes) or lane 2 (sensitive code):
+# the founder approves it. A path the file does not match is lane 4. A change that touches more than one lane takes
+# the strictest.
+#
+# Minimal on purpose (TSK-44, 2026-12-19): it covers the rule files and the files that judge a change (the CI
+# workflow and the test suite with its configuration), which join the founder's lane in the pull request that creates
+# them (Contributor Standard §10, "Governing and access files, too"). next-txmx's sensitive code (sign-in, payments,
+# email) is not mapped here yet. This repository has no ruleset yet, so nothing here is enforced, and every merge
+# waits for the founder (master 7.6).
+#
+# Last matching pattern wins.
+
+# ── Lane 1: rule changes ─────────────────────────────────────────────────────────────
+/CLAUDE.md                                   @434media/founder
+/AGENTS.md                                   @434media/founder
+/.claude/                                    @434media/founder
+
+# This file, and the `verify` workflow that judges every pull request.
+/.github/                                    @434media/founder
+
+# The test suite and its harness (lib/__tests__/load-ts.mjs refuses any import a test does not mock).
+/lib/__tests__/                              @434media/founder
+
+# What the typecheck and lint steps hold a change to: the compiler settings, the lint rules, and the record of lint
+# errors already in the tree (a new entry there would let a new error through).
+/tsconfig.json                               @434media/founder
+/eslint.config.mjs                           @434media/founder
+/eslint-suppressions.json                    @434media/founder
