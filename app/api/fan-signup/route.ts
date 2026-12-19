@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   }
   const body = (await request.json().catch(() => null)) as { email?: unknown } | null
   const email = typeof body?.email === "string" ? body.email.trim() : ""
-  if (!email) {
+  if (!isEmailShape(email)) {
     return NextResponse.json({ error: "A valid email is required" }, { status: 400 })
   }
   return NextResponse.json({ ok: true })
