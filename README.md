@@ -227,6 +227,7 @@ records imported into Firestore.
 | `tsconfig.json` | TypeScript configuration |
 | `postcss.config.mjs` | PostCSS / Tailwind CSS setup |
 | `eslint.config.mjs` | ESLint config |
+| `eslint-suppressions.json` | Lint errors already in the tree when `verify` began; only shrinks |
 | `instrumentation-client.ts` | BotID path protection for form endpoints |
 
 ---
@@ -333,6 +334,40 @@ pnpm start
 
 ---
 
+## Tests and the `verify` check
+
+Every pull request and every push to `main` runs the `verify` check
+([.github/workflows/verify.yml](.github/workflows/verify.yml)): install from the
+lockfile, typecheck, lint, then the tests. Run the same steps locally before you
+push:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm typecheck     # tsc --noEmit; the whole project is clean
+pnpm lint          # eslint .; fails on any new error
+pnpm test          # node --test lib/__tests__/*.test.mjs
+```
+
+- **Tests** live in `lib/__tests__/*.test.mjs` and use Node's built-in test
+  runner, so there is no test framework to install. `load-ts.mjs` loads one real
+  TypeScript module with every import it makes replaced by a mock that the test
+  names. An import the test does not mock fails it, so a test cannot reach
+  Firebase, Resend, Mailchimp or BotID. Use invented values only (`*@example.test`
+  addresses, made-up secrets). Never use a real person's details or a real key.
+- **What is covered:** the fan sign-up and newsletter address checks, staff
+  sign-in's project selection, the admin allowlist and session token, the cron
+  secret, and Resend send errors. A new file matching the glob runs in CI
+  without any workflow change.
+- **Lint baseline:** the lint errors already in the code when the check was
+  added are recorded in `eslint-suppressions.json`. A new error fails. When you
+  fix one of the recorded errors, run `pnpm exec eslint . --prune-suppressions`
+  and commit the smaller file. Lint fails until you do.
+- **Ownership:** `.github/`, `lib/__tests__/` and the typecheck and lint
+  configuration belong to the founder's lane in
+  [.github/CODEOWNERS](.github/CODEOWNERS).
+
+---
+
 ## GitHub PR Workflow
 
 We follow a feature-branch workflow. All work lives on a dedicated branch and
@@ -409,6 +444,7 @@ Vercel will build a **Preview Deployment** for every PR. Use that preview to
 review user-facing changes. Wait for:
 
 - Vercel preview deploys successfully
+- The `verify` check passes (typecheck, lint, tests; see above)
 - At least one approving review (or self-merge if solo)
 
 ### 6. Merge
@@ -457,6 +493,8 @@ git push origin --delete feature/your-feature-name   # if not auto-deleted
 | `pnpm dev` | Dev server with Turbopack |
 | `pnpm build` | Production build |
 | `pnpm start` | Production server |
-| `pnpm lint` | ESLint |
+| `pnpm lint` | ESLint (fails on any error not recorded in `eslint-suppressions.json`) |
+| `pnpm typecheck` | TypeScript check (`tsc --noEmit`) |
+| `pnpm test` | The test suite (`node --test`) |
 | `pnpm backfill:tdlr` | Dry-run TDLR settlement-hash backfill |
 | `pnpm backfill:tdlr:write` | Persist TDLR settlement-hash backfill |
