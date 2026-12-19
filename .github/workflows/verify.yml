@@ -1,0 +1,56 @@
+# The `verify` check (TSK-44): typecheck, lint and the tests, on every pull request and every push to main.
+#
+# Modeled on next-434media's `verify` job. It runs on files in this repository only: no secrets, no deployment, no
+# network beyond the package registry for the install. The tests mock every outside service (Firebase, Resend,
+# Mailchimp, BotID; see lib/__tests__/load-ts.mjs), so nothing here can send, write or sign in anywhere.
+name: Verify
+
+# Deliberately not path-filtered. A required check whose workflow skips a pull request never reports, and the merge
+# waits on "Expected" forever. The whole job takes about a minute.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The job only reads the checkout. Without this block GITHUB_TOKEN carries the repository default, which is wider.
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the run in progress; runs on main always finish.
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned to full commit SHAs (the same ones next-434media's verify uses), so a moved tag cannot
+      # change what runs here.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # No `version:` here: pnpm/action-setup reads `packageManager` from package.json, so CI runs the pinned pnpm.
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The lockfile is the install: a package.json that disagrees with pnpm-lock.yaml fails here.
+      - run: pnpm install --frozen-lockfile
+
+      # The whole project typechecks clean today, so every file is checked.
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+
+      # ESLint's bulk suppressions (eslint-suppressions.json) hold the 34 errors that were already in the tree on
+      # 2026-12-19, per file and rule. A new error fails; fixing a suppressed one fails too until the file is
+      # pruned (`pnpm exec eslint . --prune-suppressions`), so the baseline only shrinks. Warnings do not fail.
+      - name: Lint
+        run: pnpm exec eslint .
+
+      # Every test file, by glob, so a new test runs without editing this workflow.
+      - name: Tests
+        run: node --test lib/__tests__/*.test.mjs
