@@ -22,18 +22,22 @@ const staffAuthOrigin = process.env.NEXT_PUBLIC_STAFF_FIREBASE_AUTH_DOMAIN
 // Simpli.fi's tag chains further scripts, pixels and sync frames across its
 // own subdomains; allow all of *.simpli.fi rather than chase individual hosts.
 const simplifi = "https://*.simpli.fi";
+// Google's bot check on fan email sign-in (lib/fan-bot-check.ts), as its FAQ lists it: the script, the files it loads,
+// its frame and its calls. Limited to the /recaptcha/ paths, so nothing else on google.com is allowed.
+const recaptcha = "https://www.google.com/recaptcha/";
+const recaptchaFiles = "https://www.gstatic.com/recaptcha/";
 
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://www.googletagmanager.com https://connect.facebook.net https://tag.simpli.fi ${simplifi} https://apis.google.com${toolbar}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://www.googletagmanager.com https://connect.facebook.net https://tag.simpli.fi ${simplifi} https://apis.google.com ${recaptcha} ${recaptchaFiles}${toolbar}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: https://storage.googleapis.com https://firebasestorage.googleapis.com https://images.unsplash.com https://lh3.googleusercontent.com https://picsum.photos https://fastly.picsum.photos https://www.facebook.com https://*.google-analytics.com https://www.googletagmanager.com ${simplifi}` +
     (isPreview ? " https://vercel.live https://vercel.com" : ""),
   "font-src 'self' data:" + (isPreview ? " https://vercel.live" : ""),
   "media-src 'self' https://storage.googleapis.com https://firebasestorage.googleapis.com https://commondatastorage.googleapis.com",
-  `connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://connect.facebook.net ${simplifi}` +
+  `connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://connect.facebook.net ${recaptcha} ${simplifi}` +
     (isPreview ? " https://vercel.live wss://ws-us3.pusher.com" : ""),
-  `frame-src ${firebaseAuthOrigin}${staffAuthOrigin} https://www.facebook.com ${simplifi}${toolbar}`,
+  `frame-src ${firebaseAuthOrigin}${staffAuthOrigin} https://www.facebook.com ${recaptcha} https://recaptcha.google.com/recaptcha/ ${simplifi}${toolbar}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",

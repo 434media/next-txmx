@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useAuth } from "../../lib/auth-context"
+import { BOT_CHECK_MESSAGE, isBotCheckError, prepareFanBotCheck } from "../../lib/fan-bot-check"
 
 /**
  * Shared sign-up / sign-in form used by the hub's "Join the Game" band and the
@@ -39,9 +40,11 @@ export default function SignUpForm() {
     try {
       if (mode === "signup") await signUpWithEmail(email, password, name)
       else await signInWithEmail(email, password)
-    } catch {
+    } catch (e) {
       setError(
-        mode === "signup"
+        isBotCheckError(e)
+          ? BOT_CHECK_MESSAGE
+          : mode === "signup"
           ? "Couldn't create that account. The email may already be in use."
           : "Invalid email or password."
       )
@@ -62,7 +65,7 @@ export default function SignUpForm() {
 
       {/* Email + password — the primary path. Display name (signup only) is
           collected so the leaderboard shows a real name, not "Fan". */}
-      <form onSubmit={handleEmail} className="space-y-3">
+      <form onSubmit={handleEmail} onFocus={() => void prepareFanBotCheck()} className="space-y-3">
         {isSignup && (
           <input
             type="text"
