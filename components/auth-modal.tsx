@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useAuth } from "../lib/auth-context"
+import { BOT_CHECK_MESSAGE, isBotCheckError, prepareFanBotCheck } from "../lib/fan-bot-check"
 
 interface AuthModalProps {
   isOpen: boolean
@@ -38,6 +39,8 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           setError("Invalid email or password.")
         } else if (err.message.includes("weak-password")) {
           setError("Password must be at least 6 characters.")
+        } else if (isBotCheckError(err)) {
+          setError(BOT_CHECK_MESSAGE)
         } else {
           setError("Something went wrong. Please try again.")
         }
@@ -104,7 +107,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3 mb-5">
+        <form onSubmit={handleSubmit} onFocus={() => void prepareFanBotCheck()} className="space-y-3 mb-5">
           <div>
             <label className="text-white/30 text-[9px] font-semibold tracking-widest uppercase mb-1.5 block">Email</label>
             <input
