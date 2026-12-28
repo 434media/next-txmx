@@ -28,6 +28,6 @@ export const metadata: Metadata = {
 }
 
 export default function CheckoutPage() {
-  if (!MEMBERSHIPS_OPEN) redirect("/fight-nights")
+  if (!MEMBERSHIPS_OPEN) redirect("/")
   return <CheckoutClient />
 }

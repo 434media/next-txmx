@@ -29,7 +29,7 @@ export const FAN_ACCOUNTS_ENABLED: boolean =
 /**
  * Black Card memberships. Off since 2026-12-28: no new members are taken
  * (TSK-187). Off means:
- *  - /checkout sends visitors to Fight Nights, and is out of the sitemap
+ *  - /checkout sends visitors to the home page, and is out of the sitemap
  *  - no "Get the Black Card" link in the slide-out menu
  *  - the server refuses to start a subscription, whatever keys are set
  * Turning it on again also needs the Stripe keys (lib/stripe.ts) and Stripe's
