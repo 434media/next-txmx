@@ -8,7 +8,7 @@ import { ArrowLeftIcon } from "../components/icons/arrow-left-icon"
 import { Newsletter } from "./newsletter"
 import Image from "next/image"
 import { useAuth } from "../lib/auth-context"
-import { FAN_ACCOUNTS_ENABLED } from "../lib/feature-flags"
+import { FAN_ACCOUNTS_ENABLED, MEMBERSHIPS_OPEN } from "../lib/feature-flags"
 import NotificationBell from "./notification-bell"
 import type { FightNight } from "../app/actions/fightnight"
 import { mediaUrl } from "../lib/media"
@@ -242,8 +242,8 @@ export default function SlideOutModal({ isOpen, onClose, onAuthClick, activeFigh
                     </div>
                   )}
 
-                  {/* Black Card CTA (non-subscribers) */}
-                  {profile?.subscriptionStatus !== "active" && (
+                  {/* Black Card CTA (non-subscribers), while memberships are open */}
+                  {MEMBERSHIPS_OPEN && profile?.subscriptionStatus !== "active" && (
                     <Link
                       href="/checkout"
                       className="flex items-center justify-between py-3 group"

@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next'
+import { MEMBERSHIPS_OPEN } from '../lib/feature-flags'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://www.txmxboxing.com'
@@ -9,7 +10,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/fighters`, lastModified: now, changeFrequency: 'daily', priority: 0.9 },
     { url: `${baseUrl}/fight-nights`, lastModified: now, changeFrequency: 'daily', priority: 0.95 },
     { url: `${baseUrl}/leaderboard`, lastModified: now, changeFrequency: 'daily', priority: 0.8 },
-    { url: `${baseUrl}/checkout`, lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
+    ...(MEMBERSHIPS_OPEN
+      ? [{ url: `${baseUrl}/checkout`, lastModified: now, changeFrequency: 'monthly' as const, priority: 0.6 }]
+      : []),
     {
       url: `${baseUrl}/icon-talks/rise-of-a-champion`,
       lastModified: now,
