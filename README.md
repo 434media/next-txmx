@@ -127,7 +127,7 @@ next-txmx/
 | `/fan-card` · `/fan-card/[userId]` | Shareable Fan Card |
 | `/scorecard` | Engagement platform overview |
 | `/fanos` | Investor/partner overview |
-| `/checkout` | Black Card subscription |
+| `/checkout` | Black Card subscription. Closed since 2026-12-28: it sends visitors to the home page (`MEMBERSHIPS_OPEN` in `lib/feature-flags.ts`) |
 | `/admin` | **Protected** admin dashboard (not indexed) |
 
 ### `app/actions/` — Server actions

@@ -1,4 +1,6 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
+import { MEMBERSHIPS_OPEN } from "../../lib/feature-flags"
 import CheckoutClient from "./checkout-client"
 
 export const metadata: Metadata = {
@@ -26,5 +28,6 @@ export const metadata: Metadata = {
 }
 
 export default function CheckoutPage() {
+  if (!MEMBERSHIPS_OPEN) redirect("/")
   return <CheckoutClient />
 }

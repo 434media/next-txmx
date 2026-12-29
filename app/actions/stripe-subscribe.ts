@@ -2,7 +2,7 @@
 
 import type Stripe from "stripe"
 import { getStripe } from "../../lib/stripe"
-import { FAN_ACCOUNTS_ENABLED } from "../../lib/feature-flags"
+import { FAN_ACCOUNTS_ENABLED, MEMBERSHIPS_OPEN } from "../../lib/feature-flags"
 import { getUserByUid, updateUserSubscription } from "../../lib/server/users"
 import { auth } from "../../lib/firebase-admin"
 
@@ -26,7 +26,7 @@ export async function createSubscriptionIntent(idToken: string) {
   // Memberships are closed and Stripe is retired. The checkout form surfaces
   // this message through its existing error handling.
   const stripe = getStripe()
-  if (!FAN_ACCOUNTS_ENABLED || !stripe) {
+  if (!MEMBERSHIPS_OPEN || !FAN_ACCOUNTS_ENABLED || !stripe) {
     throw new Error("Memberships are closed")
   }
 
