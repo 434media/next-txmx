@@ -18,8 +18,7 @@ export interface FightNightPrize {
   prizeLabel: string
   displayName: string | null
   /**
-   * LEGACY on stored docs: no longer written, because prizes are readable by
-   * any signed-in user (firestore.rules). Filled in server-side from
+   * LEGACY on stored docs: no longer written. Filled in server-side from
    * users/{uid} by lib/server/fan-emails.ts for admin and email senders.
    */
   email?: string | null
@@ -121,8 +120,12 @@ export async function awardTopFinishers(
   return prizes
 }
 
-/** Public action (anonymous callers on the fight-night page): emails blanked. */
+/**
+ * The prize records, for staff: emails blanked. The public page shows winners
+ * through getPrizeWinners (lib/server/fightnight-public.ts).
+ */
 export async function getPrizes(fightNightId: string): Promise<FightNightPrize[]> {
+  await requireAdmin()
   if (!fightNightId) return []
   const snap = await prizesCol(fightNightId).orderBy('position', 'asc').get()
   return snap.docs.map((d) => ({ id: d.id, ...d.data(), email: null }) as FightNightPrize)
@@ -132,7 +135,7 @@ export async function getPrizes(fightNightId: string): Promise<FightNightPrize[]
  * Prizes with winners' emails, for the admin prize panel. The caller sends its
  * Firebase ID token; only a verified email on ADMIN_EMAILS gets emails back
  * (same rule as lib/admin-allowlist.ts). Anyone else gets null, and the panel
- * falls back to getPrizes (emails blank).
+ * falls back to getPrizes (staff session, emails blank).
  */
 export async function getPrizesForAdmin(
   fightNightId: string,

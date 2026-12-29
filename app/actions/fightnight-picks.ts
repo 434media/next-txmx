@@ -5,7 +5,7 @@ import { uidFromIdToken } from '../../lib/fan-auth'
 import { requireAdmin } from '../../lib/admin-auth'
 import { getFightNight } from './fightnight'
 import { incrementStandingPoints, incrementPicksMade } from '../../lib/server/fightnight-standings'
-import { lockPropsForBout, unlockPropsForBout } from './fightnight-props'
+import { openPropsClosedByBell } from '../../lib/server/fightnight-bell'
 import { sendPushToUsers } from './notifications'
 import { MATCH_WIN_POINTS } from '../../lib/scoring'
 
@@ -260,26 +260,25 @@ export async function recordFightNightBoutResult(
     return { success: false, settled: 0, winners: 0, error: 'Bout not found' }
   }
 
-  // Update bout: status completed + winnerCorner + completedAt
+  // Update bout: status completed + winnerCorner + completedAt. Props the bell
+  // closes lock in the same write, for a bout declared without being started.
   const now = new Date().toISOString()
-  await boutRef.update({
+  const batch = firestore.batch()
+  batch.update(boutRef, {
     winnerCorner,
     status: 'completed' as const,
     completedAt: now,
     updatedAt: now,
   })
+  for (const ref of await openPropsClosedByBell(fightNightId, boutNumber)) {
+    batch.update(ref, { status: 'locked', updatedAt: now })
+  }
+  await batch.commit()
 
   // Pull all picks for this bout
   const picksSnap = await picksCol(fightNightId)
     .where('boutNumber', '==', boutNumber)
     .get()
-
-  // Lock any open props tied to this bout (per-fight lock cascade) — non-critical
-  try {
-    await lockPropsForBout(fightNightId, boutNumber)
-  } catch {
-    // Non-critical
-  }
 
   if (picksSnap.empty) {
     return { success: true, settled: 0, winners: 0 }
@@ -403,20 +402,18 @@ export async function markBoutLive(
     .collection('bouts')
     .doc(String(boutNumber))
   const now = new Date().toISOString()
-  await boutRef.update({
+  const batch = firestore.batch()
+  batch.update(boutRef, {
     status: 'live' as const,
     startedAt: now,
     updatedAt: now,
   })
-
-  // Cascade: any prop tied to this bout also locks the moment the bell
-  // rings — so fans can't sneak prop picks in after the bout has started.
-  // Non-critical; the bout flip is the source of truth.
-  try {
-    await lockPropsForBout(fightNightId, boutNumber)
-  } catch {
-    // ignore
+  // The bell closes this bout's props, and the ones about the whole night, in
+  // the same write.
+  for (const ref of await openPropsClosedByBell(fightNightId, boutNumber)) {
+    batch.update(ref, { status: 'locked', updatedAt: now })
   }
+  await batch.commit()
 
   // Ping fans whose picks are now in flight on this bout. Push failures
   // must not block the status update, so wrap in try/catch.
@@ -451,10 +448,11 @@ export async function markBoutLive(
 }
 
 /**
- * Reopen a previously-settled bout. Undoes the side-effects of
- * `recordFightNightBoutResult`:
- *   - Resets bout to `scheduled` (clears winnerCorner, completedAt,
- *     startedAt) so admin can mark it live again and declare a winner.
+ * Reopen a previously-settled bout so staff can correct its result. Undoes the
+ * side-effects of `recordFightNightBoutResult`:
+ *   - Sets the bout back to `live` (clears winnerCorner and completedAt), ready
+ *     for the right winner. Not to `scheduled`: the result has been seen, so
+ *     the bout's picks and props stay closed to fans.
  *   - Resets every pick on the bout (settled → false, won/pointsAwarded
  *     cleared).
  *   - For each pick that previously won, decrements that user's standing
@@ -538,22 +536,11 @@ export async function reopenFightNightBout(
   }
 
   await boutRef.update({
-    status: 'scheduled' as const,
+    status: 'live' as const,
     winnerCorner: null,
     completedAt: null,
-    startedAt: null,
     updatedAt: now,
   })
-
-  // Reverse the prop-lock cascade that fired when this bout originally
-  // went live. Settled and voided props are preserved — only props that
-  // were auto-locked by the bout lifecycle flip back to open. Non-
-  // critical: bout state is the source of truth, prop sync is UX.
-  try {
-    await unlockPropsForBout(fightNightId, boutNumber)
-  } catch {
-    // ignore
-  }
 
   return { success: true, unsettled, pointsReversed }
 }

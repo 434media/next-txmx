@@ -1004,9 +1004,10 @@ function PropsPanel({ fightNight }: { fightNight: FightNight }) {
   async function handleUnlock(propId: string, boutNumber: number | null) {
     const warning = boutNumber
       ? `Reopen this prop for picking? Fans can pick again. Note: this prop is tied to bout #${boutNumber} — if that bout is already live, it will auto-relock the next time the bout starts.`
-      : "Reopen this prop for picking? Fans can pick again until you lock it manually."
+      : "Reopen this prop for picking? Fans can pick again until the first bell."
     if (!confirm(warning)) return
-    await updatePropStatus(fightNight.id, propId, "open")
+    const res = await updatePropStatus(fightNight.id, propId, "open")
+    if (!res.success) alert(res.error)
     await load()
   }
 
@@ -2833,7 +2834,7 @@ function LivePanel({ fightNight }: { fightNight: FightNight }) {
   async function handleReopen(boutNumber: number) {
     if (
       !confirm(
-        `Reopen bout #${boutNumber}? This unsettles every pick on the bout and reverses any points that were awarded. Push notifications already sent are NOT recalled.`
+        `Reopen bout #${boutNumber} to correct its result? Every pick on the bout is unsettled and any points awarded are taken back. The bout goes back to live, and picks and props stay closed to fans. Push notifications already sent are NOT recalled.`
       )
     )
       return

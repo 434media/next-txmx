@@ -7,6 +7,7 @@ import {
   incrementStandingPoints,
   incrementPicksMade,
 } from '../../lib/server/fightnight-standings'
+import { firstBellHasRung } from '../../lib/server/fightnight-bell'
 import { DEFAULT_PROP_POINTS, UNDERDOG_MULTIPLIER } from '../../lib/scoring'
 
 // ── Types ────────────────────────────────────────────────
@@ -28,7 +29,8 @@ export interface FightNightProp {
   pointsReward: number
   /** When true, payout is multiplied by 1.25 for winners */
   isUnderdog: boolean
-  /** Optional tie to a bout — when that bout is recorded the prop auto-locks */
+  /** Optional tie to a bout: the prop locks when that bout starts. Null means
+   * it is about the whole night, and it locks at the first bell. */
   boutNumber: number | null
   createdAt: string
   updatedAt: string
@@ -57,6 +59,11 @@ function picksCol(fightNightId: string) {
 
 function pickDocId(userId: string, propId: string): string {
   return `${userId}_${propId}`
+}
+
+async function propPicksOf(fightNightId: string, userId: string): Promise<FightNightPropPick[]> {
+  const snap = await picksCol(fightNightId).where('userId', '==', userId).get()
+  return snap.docs.map((d) => d.data() as FightNightPropPick)
 }
 
 function generateId(): string {
@@ -101,6 +108,10 @@ export async function createProp(
     throw new Error('At least 2 options required')
   }
 
+  const boutNumber = typeof data.boutNumber === 'number' ? data.boutNumber : null
+  // Too late for picks on the whole night: show it locked from the start.
+  const tooLate = boutNumber === null && (await firstBellHasRung(fightNightId))
+
   const now = new Date().toISOString()
   const payload = {
     title: data.title.trim(),
@@ -109,11 +120,11 @@ export async function createProp(
       id: generateId(),
       label: o.label.trim(),
     })),
-    status: 'open' as PropStatus,
+    status: (tooLate ? 'locked' : 'open') as PropStatus,
     correctOptionId: null,
     pointsReward: data.pointsReward ?? DEFAULT_PROP_POINTS,
     isUnderdog: data.isUnderdog === true,
-    boutNumber: typeof data.boutNumber === 'number' ? data.boutNumber : null,
+    boutNumber,
     createdAt: now,
     updatedAt: now,
     settledAt: null,
@@ -126,12 +137,24 @@ export async function updatePropStatus(
   fightNightId: string,
   propId: string,
   status: PropStatus
-): Promise<void> {
+): Promise<{ success: boolean; error?: string }> {
   await requireAdmin()
-  await propsCol(fightNightId).doc(propId).update({
+  const ref = propsCol(fightNightId).doc(propId)
+  if (status === 'open') {
+    const snap = await ref.get()
+    if (!snap.exists) return { success: false, error: 'Prop not found' }
+    if (mapProp(snap).boutNumber === null && (await firstBellHasRung(fightNightId))) {
+      return {
+        success: false,
+        error: 'This prop is about the whole night, so it stays locked after the first bell.',
+      }
+    }
+  }
+  await ref.update({
     status,
     updatedAt: new Date().toISOString(),
   })
+  return { success: true }
 }
 
 /**
@@ -187,6 +210,13 @@ export async function updateProp(
 
   if (data.boutNumber !== undefined) {
     update.boutNumber = data.boutNumber
+    if (
+      data.boutNumber === null &&
+      current.status === 'open' &&
+      (await firstBellHasRung(fightNightId))
+    ) {
+      update.status = 'locked' as PropStatus
+    }
   }
 
   if (data.options !== undefined) {
@@ -226,60 +256,6 @@ export async function getProp(
   return mapProp(snap)
 }
 
-/**
- * Lock all open props for a specific bout. Called by recordFightNightBoutResult.
- */
-export async function lockPropsForBout(
-  fightNightId: string,
-  boutNumber: number
-): Promise<{ locked: number }> {
-  await requireAdmin()
-  if (!fightNightId || !boutNumber) return { locked: 0 }
-  const snap = await propsCol(fightNightId)
-    .where('boutNumber', '==', boutNumber)
-    .where('status', '==', 'open')
-    .get()
-  if (snap.empty) return { locked: 0 }
-  const batch = firestore.batch()
-  const now = new Date().toISOString()
-  for (const d of snap.docs) {
-    batch.update(d.ref, { status: 'locked' as PropStatus, updatedAt: now })
-  }
-  await batch.commit()
-  return { locked: snap.size }
-}
-
-/**
- * Reverse cascade for bout reopen: flip every `locked` prop tied to this
- * bout back to `open`. Skips `settled` and `voided` props — those were
- * intentional admin actions and shouldn't get undone by a bout rewind.
- *
- * Filters status client-side so we don't need a composite (boutNumber,
- * status) Firestore index for a rarely-used admin path.
- */
-export async function unlockPropsForBout(
-  fightNightId: string,
-  boutNumber: number
-): Promise<{ unlocked: number }> {
-  await requireAdmin()
-  if (!fightNightId || !boutNumber) return { unlocked: 0 }
-  const snap = await propsCol(fightNightId)
-    .where('boutNumber', '==', boutNumber)
-    .get()
-  if (snap.empty) return { unlocked: 0 }
-  const now = new Date().toISOString()
-  const batch = firestore.batch()
-  let count = 0
-  for (const d of snap.docs) {
-    const p = d.data() as FightNightProp
-    if (p.status !== 'locked') continue
-    batch.update(d.ref, { status: 'open' as PropStatus, updatedAt: now })
-    count++
-  }
-  if (count > 0) await batch.commit()
-  return { unlocked: count }
-}
-
 // ── Place a Pick ──────────────────────────────────────────
 
 export async function placePropPick(
@@ -296,46 +272,51 @@ export async function placePropPick(
   }
 
   const propRef = propsCol(fightNightId).doc(propId)
-  const propSnap = await propRef.get()
-  if (!propSnap.exists) return { success: false, error: 'Prop not found' }
-  const prop = mapProp(propSnap)
-  if (prop.status !== 'open') {
-    return { success: false, error: 'This prop is no longer accepting picks' }
-  }
-  if (!prop.options.some((o) => o.id === optionId)) {
-    return { success: false, error: 'Invalid option' }
-  }
-
   // One pick doc per user per prop. First tap creates; subsequent taps
   // BEFORE the prop locks are swaps — overwrite the option, keep
-  // createdAt, don't double-count picksMade. The status guard above
-  // ensures swaps only land while the prop is still `open`.
+  // createdAt, don't double-count picksMade.
   const ref = picksCol(fightNightId).doc(pickDocId(userId, propId))
-  const existing = await ref.get()
-  const now = new Date().toISOString()
 
-  if (existing.exists) {
-    const prev = existing.data() as FightNightPropPick
-    if (prev.settled) {
-      return { success: false, error: 'This pick is already settled' }
-    }
-    // Re-tapping the current option is a no-op.
-    if (prev.optionId === optionId) {
-      return { success: true }
-    }
-    await ref.update({ optionId, updatedAt: now })
-    return { success: true }
-  }
+  // One transaction, so a pick being saved while the bell rings is refused.
+  const outcome = await firestore.runTransaction(
+    async (tx): Promise<{ error: string } | { firstPick: boolean }> => {
+      const propSnap = await tx.get(propRef)
+      if (!propSnap.exists) return { error: 'Prop not found' }
+      const prop = mapProp(propSnap)
+      if (prop.status !== 'open') {
+        return { error: 'This prop is no longer accepting picks' }
+      }
+      if (prop.boutNumber === null && (await firstBellHasRung(fightNightId, tx))) {
+        return { error: 'This prop locked at the first bell' }
+      }
+      if (!prop.options.some((o) => o.id === optionId)) {
+        return { error: 'Invalid option' }
+      }
 
-  await ref.set({
-    userId,
-    propId,
-    optionId,
-    createdAt: now,
-    settled: false,
-    won: null,
-    pointsAwarded: 0,
-  } as FightNightPropPick)
+      const existing = await tx.get(ref)
+      const now = new Date().toISOString()
+      if (existing.exists) {
+        const prev = existing.data() as FightNightPropPick
+        if (prev.settled) return { error: 'This pick is already settled' }
+        // Re-tapping the current option is a no-op.
+        if (prev.optionId !== optionId) tx.update(ref, { optionId, updatedAt: now })
+        return { firstPick: false }
+      }
+
+      tx.set(ref, {
+        userId,
+        propId,
+        optionId,
+        createdAt: now,
+        settled: false,
+        won: null,
+        pointsAwarded: 0,
+      } as FightNightPropPick)
+      return { firstPick: true }
+    }
+  )
+  if ('error' in outcome) return { success: false, error: outcome.error }
+  if (!outcome.firstPick) return { success: true }
 
   // Bump picksMade on standings only on FIRST pick (not on swaps).
   try {
@@ -354,13 +335,24 @@ export async function placePropPick(
 
 // ── Read Picks ─────────────────────────────────────────────
 
+/** The signed-in fan's own prop picks. The fan is whoever the ID token says. */
+export async function getMyPropPicks(
+  fightNightId: string,
+  idToken: string
+): Promise<FightNightPropPick[]> {
+  const userId = await uidFromIdToken(idToken)
+  if (!fightNightId || !userId) return []
+  return propPicksOf(fightNightId, userId)
+}
+
+/** One fan's prop picks, for staff (the player drawer). */
 export async function getUserPropPicks(
   fightNightId: string,
   userId: string
 ): Promise<FightNightPropPick[]> {
+  await requireAdmin()
   if (!fightNightId || !userId) return []
-  const snap = await picksCol(fightNightId).where('userId', '==', userId).get()
-  return snap.docs.map((d) => d.data() as FightNightPropPick)
+  return propPicksOf(fightNightId, userId)
 }
 
 // ── Settle ─────────────────────────────────────────────────

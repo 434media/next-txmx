@@ -162,6 +162,7 @@ file is a focused slice of the domain:
 | `/api/admin/upload` | Image upload to Firebase Storage |
 | `/api/auth/profile` | Authenticated profile read |
 | `/api/cron/tdlr-boxing` | Daily Vercel cron: fetch + parse TDLR results |
+| `/api/fight-nights/[id]/pick-totals` | Public pick counts for the crowd meters: numbers only, never who picked |
 | `/api/gallery-access` | Gallery unlock (lead capture) |
 | `/api/iconic-series-inquiry` | Sponsorship inquiry intake |
 | `/api/newsletter` | Resend newsletter subscription |
@@ -222,7 +223,7 @@ records imported into Firestore.
 |------|---------|
 | `next.config.ts` | Redirects (`riseofachampion.com` → `/events/rise-of-a-champion`), remote image patterns, BotID wrapper |
 | `firebase.json` | Firestore database ID (`txmx`) |
-| `firestore.rules` · `firestore.indexes.json` | Firestore security rules + indexes |
+| `firestore.rules` · `firestore.indexes.json` | Firestore security rules + indexes. Merging does not publish them: paste the rules into the `txmx` database's Rules tab in the Firebase console and press Publish |
 | `vercel.json` | Vercel cron: `/api/cron/tdlr-boxing` daily at 12 PM |
 | `tsconfig.json` | TypeScript configuration |
 | `postcss.config.mjs` | PostCSS / Tailwind CSS setup |
