@@ -4,6 +4,7 @@ import { firestore } from '../../lib/firebase-admin'
 import { requireAdmin } from '../../lib/admin-auth'
 import { clampLimit } from '../../lib/utils'
 import { httpsImageUrl } from '../../lib/safe-image-url'
+import { openPropsClosedByBell } from '../../lib/server/fightnight-bell'
 
 // ── Types ────────────────────────────────────────────────
 
@@ -196,7 +197,16 @@ export async function updateFightNight(
     const base = slugify(data.slug) || buildSlugBase(data)
     patch.slug = await ensureUniqueSlug(base, id)
   }
-  await fightNightRef(id).update(patch)
+  const batch = firestore.batch()
+  batch.update(fightNightRef(id), patch)
+  // Marking the night live rings the first bell: props about the whole night
+  // lock with it.
+  if (data.status === 'live' || data.status === 'completed') {
+    for (const ref of await openPropsClosedByBell(id)) {
+      batch.update(ref, { status: 'locked', updatedAt: patch.updatedAt })
+    }
+  }
+  await batch.commit()
 }
 
 export async function deleteFightNight(id: string): Promise<void> {

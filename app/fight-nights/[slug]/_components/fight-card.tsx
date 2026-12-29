@@ -6,14 +6,16 @@ import {
   onSnapshot,
   orderBy,
   query,
-  doc as docFn,
+  where,
 } from "firebase/firestore"
 import { auth, db } from "../../../../lib/firebase-client"
 import { useAuth } from "../../../../lib/auth-context"
 import { placeFightNightPick } from "../../../actions/fightnight-picks"
 import type { FightNightBout } from "../../../actions/fightnight"
 import type { FightNightPick } from "../../../actions/fightnight-picks"
+import type { BoutTotals } from "../../../../lib/server/fightnight-public"
 import Carousel from "./carousel"
+import { usePickTotals } from "./use-pick-totals"
 import { track } from "../../../../lib/analytics"
 
 interface FightCardProps {
@@ -44,18 +46,12 @@ function findVisibleBoutElement(num: string): HTMLElement | null {
   return els[0] || null
 }
 
-/** Aggregated pick counts per bout for the crowd-stake meter. */
-interface BoutStake {
-  fighter1: number
-  fighter2: number
-  total: number
-}
-
 export default function FightCard({ fightNightId, initialBouts, readOnly = false }: FightCardProps) {
   const { user } = useAuth()
   const [bouts, setBouts] = useState<FightNightBout[]>(initialBouts)
   const [picks, setPicks] = useState<Record<number, FightNightPick>>({})
-  const [stakeByBout, setStakeByBout] = useState<Record<number, BoutStake>>({})
+  // Crowd-stake meter: counts only, from the server.
+  const { bouts: stakeByBout } = usePickTotals(fightNightId)
 
   // Real-time bout statuses
   useEffect(() => {
@@ -72,55 +68,22 @@ export default function FightCard({ fightNightId, initialBouts, readOnly = false
     return () => unsub()
   }, [fightNightId])
 
-  // Crowd-stake meter — single listener on all picks, grouped per-bout
-  // on the client. One listener is cheaper than 8 per-bout listeners and
-  // the data is tiny (one small doc per fan per bout).
-  useEffect(() => {
-    const q = query(collection(db, "fightNights", fightNightId, "picks"))
-    const unsub = onSnapshot(q, (snap) => {
-      const counts: Record<number, BoutStake> = {}
-      for (const doc of snap.docs) {
-        const pick = doc.data() as FightNightPick
-        const n = pick.boutNumber
-        if (!counts[n]) counts[n] = { fighter1: 0, fighter2: 0, total: 0 }
-        counts[n].total++
-        if (pick.pickedCorner === "fighter1") counts[n].fighter1++
-        else if (pick.pickedCorner === "fighter2") counts[n].fighter2++
-      }
-      setStakeByBout(counts)
-    })
-    return () => unsub()
-  }, [fightNightId])
-
-  // Real-time user picks (one doc per bout, doc id = userId_boutNumber)
+  // Real-time picks of the signed-in fan, and only theirs (firestore.rules).
   useEffect(() => {
     if (!user) return
-    // Listen on the entire picks subcollection filtered to this user via doc id pattern
-    // Simpler: just subscribe to each bout's pick doc individually
-    const unsubs: (() => void)[] = []
-    for (const bout of bouts) {
-      const ref = docFn(
-        db,
-        "fightNights",
-        fightNightId,
-        "picks",
-        `${user.uid}_${bout.boutNumber}`
-      )
-      const u = onSnapshot(ref, (snap) => {
-        setPicks((prev) => {
-          const next = { ...prev }
-          if (snap.exists()) {
-            next[bout.boutNumber] = snap.data() as FightNightPick
-          } else {
-            delete next[bout.boutNumber]
-          }
-          return next
-        })
-      })
-      unsubs.push(u)
-    }
-    return () => unsubs.forEach((u) => u())
-  }, [user, fightNightId, bouts])
+    const q = query(
+      collection(db, "fightNights", fightNightId, "picks"),
+      where("userId", "==", user.uid)
+    )
+    return onSnapshot(q, (snap) => {
+      const mine: Record<number, FightNightPick> = {}
+      for (const d of snap.docs) {
+        const pick = d.data() as FightNightPick
+        mine[pick.boutNumber] = pick
+      }
+      setPicks(mine)
+    })
+  }, [user, fightNightId])
 
   // Honor #bout-N hash anchors used by the LiveRibbon Jump CTA. Both the
   // mobile carousel and the desktop grid render bout wrappers, but only
@@ -264,7 +227,7 @@ function BoutCard({
   bout: FightNightBout
   pick: FightNightPick | undefined
   userId: string | null
-  stake: BoutStake | null
+  stake: BoutTotals | null
   readOnly?: boolean
 }) {
   const [submitting, setSubmitting] = useState<"fighter1" | "fighter2" | null>(null)
@@ -571,7 +534,7 @@ function FighterCell({
   )
 }
 
-function CrowdStakeMeter({ stake }: { stake: BoutStake }) {
+function CrowdStakeMeter({ stake }: { stake: BoutTotals }) {
   const f1Pct = stake.total > 0 ? Math.round((stake.fighter1 / stake.total) * 100) : 0
   const f2Pct = stake.total > 0 ? 100 - f1Pct : 0
   return (
