@@ -4,8 +4,9 @@ import { firestore } from '../../lib/firebase-admin'
 import { uidFromIdToken } from '../../lib/fan-auth'
 import { requireAdmin } from '../../lib/admin-auth'
 import { getFightNight } from './fightnight'
-import { incrementStandingPoints, incrementPicksMade } from '../../lib/server/fightnight-standings'
-import { lockPropsForBout, unlockPropsForBout } from './fightnight-props'
+import { incrementPicksMade } from '../../lib/server/fightnight-standings'
+import { openPropsClosedByBell } from '../../lib/server/fightnight-bell'
+import { reopenBout, settleBout } from '../../lib/server/fightnight-settlement'
 import { sendPushToUsers } from './notifications'
 import { MATCH_WIN_POINTS } from '../../lib/scoring'
 
@@ -88,57 +89,56 @@ export async function placeFightNightPick(
     .doc(fightNightId)
     .collection('bouts')
     .doc(String(boutNumber))
-  const boutSnap = await boutRef.get()
-  if (!boutSnap.exists) return { success: false, error: 'Bout not found' }
-  const bout = boutSnap.data()!
-  if (bout.status === 'completed' || bout.status === 'live') {
-    return { success: false, error: 'This bout is locked' }
-  }
-
-  // Snapshot the picked fighter's name
-  const pickedFighterName =
-    pickedCorner === 'fighter1'
-      ? (bout.fighter1Name as string) || ''
-      : (bout.fighter2Name as string) || ''
-
   // One pick doc per user per bout (doc ID = `${userId}_${boutNumber}`).
   // First pick creates the doc; subsequent picks BEFORE the bout locks
   // are pick-swaps — overwrite the corner, keep createdAt, don't double-
-  // count picksMade. The bout-status guard above ensures swaps only land
-  // while the bout is still `scheduled`.
+  // count picksMade.
   const ref = picksCol(fightNightId).doc(pickDocId(userId, boutNumber))
-  const existing = await ref.get()
-  const now = new Date().toISOString()
 
-  if (existing.exists) {
-    const prev = existing.data() as FightNightPick
-    if (prev.settled) {
-      return { success: false, error: 'This pick is already settled' }
-    }
-    // No-op when re-tapping the same corner.
-    if (prev.pickedCorner === pickedCorner) {
-      return { success: true }
-    }
-    await ref.update({
-      pickedCorner,
-      pickedFighterName,
-      updatedAt: now,
-    })
-    return { success: true }
-  }
+  // One transaction, so a pick being saved while the bell rings is refused.
+  const outcome = await firestore.runTransaction(
+    async (tx): Promise<{ error: string } | { firstPick: boolean }> => {
+      const boutSnap = await tx.get(boutRef)
+      if (!boutSnap.exists) return { error: 'Bout not found' }
+      const bout = boutSnap.data()!
+      if (bout.status === 'completed' || bout.status === 'live') {
+        return { error: 'This bout is locked' }
+      }
 
-  const pick: FightNightPick = {
-    userId,
-    boutNumber,
-    pickedCorner,
-    pickedFighterName,
-    settled: false,
-    won: null,
-    pointsAwarded: 0,
-    createdAt: now,
-    settledAt: null,
-  }
-  await ref.set(pick)
+      // Snapshot the picked fighter's name
+      const pickedFighterName =
+        pickedCorner === 'fighter1'
+          ? (bout.fighter1Name as string) || ''
+          : (bout.fighter2Name as string) || ''
+
+      const existing = await tx.get(ref)
+      const now = new Date().toISOString()
+      if (existing.exists) {
+        const prev = existing.data() as FightNightPick
+        if (prev.settled) return { error: 'This pick is already settled' }
+        // No-op when re-tapping the same corner.
+        if (prev.pickedCorner !== pickedCorner) {
+          tx.update(ref, { pickedCorner, pickedFighterName, updatedAt: now })
+        }
+        return { firstPick: false }
+      }
+
+      tx.set(ref, {
+        userId,
+        boutNumber,
+        pickedCorner,
+        pickedFighterName,
+        settled: false,
+        won: null,
+        pointsAwarded: 0,
+        createdAt: now,
+        settledAt: null,
+      } satisfies FightNightPick)
+      return { firstPick: true }
+    }
+  )
+  if ('error' in outcome) return { success: false, error: outcome.error }
+  if (!outcome.firstPick) return { success: true }
 
   // Bump picksMade on standings only on first pick — swaps don't increment.
   try {
@@ -230,8 +230,9 @@ export async function getPickCount(fightNightId: string): Promise<number> {
 // ── Record + Settle a Bout ─────────────────────────────────
 
 /**
- * Atomic fight-night control: write the bout's winner, mark it completed,
- * settle every pick on that bout, increment standings for winners.
+ * Declare a bout's winner: the bout completes, its picks settle and the points
+ * land on both boards, in one step (lib/server/fightnight-settlement.ts).
+ * Declaring the same winner again changes nothing.
  *
  * @param winnerCorner  'fighter1' | 'fighter2' | 'draw'
  */
@@ -250,105 +251,25 @@ export async function recordFightNightBoutResult(
     return { success: false, settled: 0, winners: 0, error: 'Missing args' }
   }
 
-  const boutRef = firestore
-    .collection('fightNights')
-    .doc(fightNightId)
-    .collection('bouts')
-    .doc(String(boutNumber))
-  const boutSnap = await boutRef.get()
-  if (!boutSnap.exists) {
-    return { success: false, settled: 0, winners: 0, error: 'Bout not found' }
+  const result = await settleBout(fightNightId, boutNumber, winnerCorner)
+  if ('error' in result) {
+    return { success: false, settled: 0, winners: 0, error: result.error }
   }
 
-  // Update bout: status completed + winnerCorner + completedAt
-  const now = new Date().toISOString()
-  await boutRef.update({
-    winnerCorner,
-    status: 'completed' as const,
-    completedAt: now,
-    updatedAt: now,
-  })
-
-  // Pull all picks for this bout
-  const picksSnap = await picksCol(fightNightId)
-    .where('boutNumber', '==', boutNumber)
-    .get()
-
-  // Lock any open props tied to this bout (per-fight lock cascade) — non-critical
-  try {
-    await lockPropsForBout(fightNightId, boutNumber)
-  } catch {
-    // Non-critical
-  }
-
-  if (picksSnap.empty) {
-    return { success: true, settled: 0, winners: 0 }
-  }
-
-  let settled = 0
-  let winners = 0
-  const winnerUserIds: string[] = []
-  const loserUserIds: string[] = []
-  const drawUserIds: string[] = []
-
-  for (const doc of picksSnap.docs) {
-    const pick = doc.data() as FightNightPick
-    if (pick.settled) continue // already settled — skip
-
-    let won = false
-    let pointsAwarded = 0
-
-    if (winnerCorner === 'draw') {
-      // Nobody wins on a draw
-      won = false
-    } else if (pick.pickedCorner === winnerCorner) {
-      won = true
-      pointsAwarded = MATCH_WIN_POINTS
-    }
-
-    await doc.ref.update({
-      settled: true,
-      won,
-      pointsAwarded,
-      settledAt: now,
-    })
-    settled++
-
-    if (winnerCorner === 'draw') {
-      drawUserIds.push(pick.userId)
-    } else if (won) {
-      winnerUserIds.push(pick.userId)
-    } else {
-      loserUserIds.push(pick.userId)
-    }
-
-    if (won) {
-      winners++
-      try {
-        const userSnap = await firestore.collection('users').doc(pick.userId).get()
-        const u = userSnap.exists ? userSnap.data() : null
-        await incrementStandingPoints(fightNightId, pick.userId, pointsAwarded, {
-          displayName: u?.displayName || null,
-          photoURL: u?.photoURL || null,
-        })
-      } catch {
-        // Non-critical — points will be off, but settlement succeeded
-      }
-    }
-  }
+  const fans = (won: boolean) => result.picks.filter((p) => p.won === won).map((p) => p.userId)
+  const winnerUserIds = fans(true)
+  const drawUserIds = winnerCorner === 'draw' ? fans(false) : []
+  const loserUserIds = winnerCorner === 'draw' ? [] : fans(false)
 
   // Outcome-grouped push pings — winners, losers, draws each get a
   // tailored message. Same tag as the live push so a stale "live" alert
   // gets replaced by the settled one.
   try {
-    const boutData = boutSnap.data() as
-      | { fighter1Name?: string; fighter2Name?: string }
-      | undefined
     const winnerName =
       winnerCorner === 'fighter1'
-        ? boutData?.fighter1Name || 'Red corner'
+        ? result.bout.fighter1Name || 'Red corner'
         : winnerCorner === 'fighter2'
-          ? boutData?.fighter2Name || 'Blue corner'
+          ? result.bout.fighter2Name || 'Blue corner'
           : null
     const tag = `bout-${fightNightId}-${boutNumber}`
     const url = await fightNightBoutPath(fightNightId, boutNumber)
@@ -384,7 +305,7 @@ export async function recordFightNightBoutResult(
     // Non-critical — settlement is the source of truth, push is just UX
   }
 
-  return { success: true, settled, winners }
+  return { success: true, settled: result.picks.length, winners: winnerUserIds.length }
 }
 
 /**
@@ -402,21 +323,19 @@ export async function markBoutLive(
     .doc(fightNightId)
     .collection('bouts')
     .doc(String(boutNumber))
-  const now = new Date().toISOString()
-  await boutRef.update({
-    status: 'live' as const,
-    startedAt: now,
-    updatedAt: now,
+  // The bell closes this bout's props, and the ones about the whole night, in
+  // the same write. A bout starts once: a press on a screen that has not caught
+  // up yet must not disturb a result.
+  const started = await firestore.runTransaction(async (tx) => {
+    const boutSnap = await tx.get(boutRef)
+    if (['live', 'completed'].includes(boutSnap.get('status'))) return false
+    const closing = await openPropsClosedByBell(fightNightId, boutNumber, tx)
+    const now = new Date().toISOString()
+    tx.update(boutRef, { status: 'live' as const, startedAt: now, updatedAt: now })
+    for (const ref of closing) tx.update(ref, { status: 'locked', updatedAt: now })
+    return true
   })
-
-  // Cascade: any prop tied to this bout also locks the moment the bell
-  // rings — so fans can't sneak prop picks in after the bout has started.
-  // Non-critical; the bout flip is the source of truth.
-  try {
-    await lockPropsForBout(fightNightId, boutNumber)
-  } catch {
-    // ignore
-  }
+  if (!started) return
 
   // Ping fans whose picks are now in flight on this bout. Push failures
   // must not block the status update, so wrap in try/catch.
@@ -451,16 +370,11 @@ export async function markBoutLive(
 }
 
 /**
- * Reopen a previously-settled bout. Undoes the side-effects of
- * `recordFightNightBoutResult`:
- *   - Resets bout to `scheduled` (clears winnerCorner, completedAt,
- *     startedAt) so admin can mark it live again and declare a winner.
- *   - Resets every pick on the bout (settled → false, won/pointsAwarded
- *     cleared).
- *   - For each pick that previously won, decrements that user's standing
- *     points + picksWon counter by the awarded amount.
+ * Reopen a settled bout so staff can correct its result. In one step
+ * (lib/server/fightnight-settlement.ts), the bout goes back to `live`, its picks
+ * are unscored, and the points they paid come off the night's board and the
+ * all-time board. The bout's picks and props stay closed to fans.
  *
- * Intended for testing cleanup and "I declared the wrong winner" rescues.
  * Push notifications are NOT reversed (already delivered).
  */
 export async function reopenFightNightBout(
@@ -476,84 +390,9 @@ export async function reopenFightNightBout(
   if (!fightNightId || !boutNumber) {
     return { success: false, unsettled: 0, pointsReversed: 0, error: 'Missing args' }
   }
-
-  const boutRef = firestore
-    .collection('fightNights')
-    .doc(fightNightId)
-    .collection('bouts')
-    .doc(String(boutNumber))
-  const boutSnap = await boutRef.get()
-  if (!boutSnap.exists) {
-    return { success: false, unsettled: 0, pointsReversed: 0, error: 'Bout not found' }
+  const result = await reopenBout(fightNightId, boutNumber)
+  if ('error' in result) {
+    return { success: false, unsettled: 0, pointsReversed: 0, error: result.error }
   }
-  const bout = boutSnap.data() as { status?: string }
-  if (bout.status !== 'completed') {
-    return {
-      success: false,
-      unsettled: 0,
-      pointsReversed: 0,
-      error: 'Bout is not settled — nothing to reopen',
-    }
-  }
-
-  const picksSnap = await picksCol(fightNightId)
-    .where('boutNumber', '==', boutNumber)
-    .get()
-
-  let unsettled = 0
-  let pointsReversed = 0
-  const now = new Date().toISOString()
-
-  for (const doc of picksSnap.docs) {
-    const pick = doc.data() as FightNightPick
-    if (pick.settled && pick.won === true && pick.pointsAwarded > 0) {
-      try {
-        const standingRef = firestore
-          .collection('fightNights')
-          .doc(fightNightId)
-          .collection('standings')
-          .doc(pick.userId)
-        await firestore.runTransaction(async (tx) => {
-          const snap = await tx.get(standingRef)
-          if (!snap.exists) return
-          const cur = snap.data() as { points?: number; picksWon?: number }
-          tx.update(standingRef, {
-            points: Math.max(0, (cur.points || 0) - pick.pointsAwarded),
-            picksWon: Math.max(0, (cur.picksWon || 0) - 1),
-            updatedAt: now,
-          })
-        })
-        pointsReversed += pick.pointsAwarded
-      } catch {
-        // Non-critical — pick reset still happens below
-      }
-    }
-    await doc.ref.update({
-      settled: false,
-      won: null,
-      pointsAwarded: 0,
-      settledAt: null,
-    })
-    unsettled++
-  }
-
-  await boutRef.update({
-    status: 'scheduled' as const,
-    winnerCorner: null,
-    completedAt: null,
-    startedAt: null,
-    updatedAt: now,
-  })
-
-  // Reverse the prop-lock cascade that fired when this bout originally
-  // went live. Settled and voided props are preserved — only props that
-  // were auto-locked by the bout lifecycle flip back to open. Non-
-  // critical: bout state is the source of truth, prop sync is UX.
-  try {
-    await unlockPropsForBout(fightNightId, boutNumber)
-  } catch {
-    // ignore
-  }
-
-  return { success: true, unsettled, pointsReversed }
+  return { success: true, ...result }
 }

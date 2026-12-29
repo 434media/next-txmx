@@ -3,7 +3,9 @@
 import { firestore } from '../../lib/firebase-admin'
 import { requireAdmin } from '../../lib/admin-auth'
 import { getFightNight } from './fightnight'
-import { getStandingsWithEmails, getPrizesWithEmails } from '../../lib/server/fan-emails'
+import { getPrizesWithEmails } from '../../lib/server/fan-emails'
+import { placeFinishers, type PrizeTie } from '../../lib/prize-places'
+import type { FightNightStanding } from './fightnight-standings'
 import { staffAuth } from '../../lib/firebase-admin'
 import { isAllowlistedAdmin, parseAdminEmails } from '../../lib/admin-allowlist'
 import { sendEventWinnerEmailsBatch, type EventEmailContext } from './email'
@@ -18,8 +20,7 @@ export interface FightNightPrize {
   prizeLabel: string
   displayName: string | null
   /**
-   * LEGACY on stored docs: no longer written, because prizes are readable by
-   * any signed-in user (firestore.rules). Filled in server-side from
+   * LEGACY on stored docs: no longer written. Filled in server-side from
    * users/{uid} by lib/server/fan-emails.ts for admin and email senders.
    */
   email?: string | null
@@ -35,94 +36,90 @@ function prizesCol(fightNightId: string) {
   return firestore.collection('fightNights').doc(fightNightId).collection('prizes')
 }
 
-/**
- * Create or fetch a prize record (idempotent on fightNightId + userId + position).
- */
-export async function awardPrize(input: {
-  fightNightId: string
-  userId: string
-  position: number
-  prizeLabel: string
-  displayName: string | null
-  /** Ignored: emails are not stored on prize docs. */
-  email?: string | null
-  pointsEarned: number
-}): Promise<FightNightPrize> {
-  await requireAdmin()
-  if (!input.fightNightId || !input.userId) {
-    throw new Error('Missing fightNightId or userId')
-  }
-
-  // Idempotency: one prize per (fightNight, user, position)
-  const existingSnap = await prizesCol(input.fightNightId)
-    .where('userId', '==', input.userId)
-    .where('position', '==', input.position)
-    .limit(1)
-    .get()
-
-  if (!existingSnap.empty) {
-    const doc = existingSnap.docs[0]
-    return { id: doc.id, ...doc.data() } as FightNightPrize
-  }
-
-  const now = new Date().toISOString()
-  const data: Omit<FightNightPrize, 'id'> = {
-    fightNightId: input.fightNightId,
-    userId: input.userId,
-    position: input.position,
-    prizeLabel: input.prizeLabel,
-    displayName: input.displayName,
-    pointsEarned: input.pointsEarned,
-    status: 'pending',
-    notes: '',
-    awardedAt: now,
-    claimedAt: null,
-    resolvedBy: null,
-  }
-  const ref = await prizesCol(input.fightNightId).add(data)
-  return { id: ref.id, ...data }
+export interface AwardResult {
+  awarded: number
+  /** Earlier awards this one replaced */
+  cleared: number
+  /** Ties for a prize place. When there are any, nothing was awarded. */
+  ties: PrizeTie[]
 }
 
 /**
- * Award the top-N standings as prize records and (optionally) send winner emails.
- * Returns the prize records that were created.
+ * Award the top N on the board, replacing the awards made before, in one step.
+ *
+ * Fans level on points for a prize place are never placed silently: the ties
+ * come back, nothing is written, and staff call again with `tieOrder`, the user
+ * ids in the order they chose. A winner who keeps the same place keeps their
+ * record, so a prize already claimed stays claimed.
  */
 export async function awardTopFinishers(
   fightNightId: string,
   opts: {
     topN: number
     prizeLabel: string
+    tieOrder?: string[]
   }
-): Promise<FightNightPrize[]> {
+): Promise<AwardResult> {
   await requireAdmin()
-  if (!fightNightId) return []
+  const none: AwardResult = { awarded: 0, cleared: 0, ties: [] }
+  if (!fightNightId || !(await getFightNight(fightNightId))) return none
 
-  const fightNight = await getFightNight(fightNightId)
-  if (!fightNight) return []
+  const prizesRef = prizesCol(fightNightId)
+  const board = firestore
+    .collection('fightNights')
+    .doc(fightNightId)
+    .collection('standings')
+    .orderBy('points', 'desc')
 
-  const standings = await getStandingsWithEmails(fightNightId, {
-    limit: opts.topN,
+  return firestore.runTransaction(async (tx) => {
+    const [boardSnap, earlier] = await Promise.all([tx.get(board), tx.get(prizesRef)])
+    const { winners, ties } = placeFinishers(
+      boardSnap.docs.map((d) => d.data() as FightNightStanding),
+      opts.topN,
+      opts.tieOrder
+    )
+    if (ties.length > 0) return { ...none, ties }
+
+    const now = new Date().toISOString()
+    const kept = new Set<string>()
+    for (const { position, fan } of winners) {
+      const current = {
+        prizeLabel: opts.prizeLabel,
+        displayName: fan.displayName,
+        pointsEarned: fan.points,
+      }
+      const same = earlier.docs.find(
+        (d) => d.get('userId') === fan.userId && d.get('position') === position
+      )
+      if (same) {
+        kept.add(same.id)
+        if (same.get('status') === 'pending') tx.update(same.ref, current)
+      } else {
+        tx.set(prizesRef.doc(), {
+          ...current,
+          fightNightId,
+          userId: fan.userId,
+          position,
+          status: 'pending',
+          notes: '',
+          awardedAt: now,
+          claimedAt: null,
+          resolvedBy: null,
+        } satisfies Omit<FightNightPrize, 'id'>)
+      }
+    }
+    const replaced = earlier.docs.filter((d) => !kept.has(d.id))
+    for (const d of replaced) tx.delete(d.ref)
+    return { awarded: winners.length, cleared: replaced.length, ties }
   })
-
-  const prizes: FightNightPrize[] = []
-  for (let i = 0; i < standings.length; i++) {
-    const s = standings[i]
-    const prize = await awardPrize({
-      fightNightId,
-      userId: s.userId,
-      position: i + 1,
-      prizeLabel: opts.prizeLabel,
-      displayName: s.displayName,
-      email: s.email,
-      pointsEarned: s.points,
-    })
-    prizes.push(prize)
-  }
-  return prizes
 }
 
-/** Public action (anonymous callers on the fight-night page): emails blanked. */
+/**
+ * The prize records, for staff: emails blanked. The public page shows winners
+ * through getPrizeWinners (lib/server/fightnight-public.ts).
+ */
 export async function getPrizes(fightNightId: string): Promise<FightNightPrize[]> {
+  await requireAdmin()
   if (!fightNightId) return []
   const snap = await prizesCol(fightNightId).orderBy('position', 'asc').get()
   return snap.docs.map((d) => ({ id: d.id, ...d.data(), email: null }) as FightNightPrize)
@@ -132,7 +129,7 @@ export async function getPrizes(fightNightId: string): Promise<FightNightPrize[]
  * Prizes with winners' emails, for the admin prize panel. The caller sends its
  * Firebase ID token; only a verified email on ADMIN_EMAILS gets emails back
  * (same rule as lib/admin-allowlist.ts). Anyone else gets null, and the panel
- * falls back to getPrizes (emails blank).
+ * falls back to getPrizes (staff session, emails blank).
  */
 export async function getPrizesForAdmin(
   fightNightId: string,

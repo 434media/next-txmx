@@ -6,10 +6,10 @@ import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
 import {
   collection,
-  doc,
   onSnapshot,
   orderBy,
   query,
+  where,
 } from "firebase/firestore"
 import { db } from "../lib/firebase-client"
 import { useAuth } from "../lib/auth-context"
@@ -53,21 +53,19 @@ export default function LiveRibbon({ activeFightNight }: LiveRibbonProps) {
 
   const liveBout = bouts.find((b) => b.status === "live") || null
 
-  // Subscribe to the user's pick for the currently live bout (single doc).
+  // Subscribe to the user's own pick for the currently live bout.
   useEffect(() => {
     if (!user || !activeFightNight || !liveBout) {
       setPick(null)
       return
     }
-    const ref = doc(
-      db,
-      "fightNights",
-      activeFightNight.id,
-      "picks",
-      `${user.uid}_${liveBout.boutNumber}`
+    const q = query(
+      collection(db, "fightNights", activeFightNight.id, "picks"),
+      where("userId", "==", user.uid),
+      where("boutNumber", "==", liveBout.boutNumber)
     )
-    const unsub = onSnapshot(ref, (snap) => {
-      setPick(snap.exists() ? (snap.data() as FightNightPick) : null)
+    const unsub = onSnapshot(q, (snap) => {
+      setPick(snap.empty ? null : (snap.docs[0].data() as FightNightPick))
     })
     return () => unsub()
   }, [user, activeFightNight, liveBout])

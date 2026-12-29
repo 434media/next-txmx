@@ -27,6 +27,17 @@ export const FAN_ACCOUNTS_ENABLED: boolean =
   true
 
 /**
+ * Black Card memberships. Off since 2026-12-28: no new members are taken
+ * (TSK-187). Off means:
+ *  - /checkout sends visitors to the home page, and is out of the sitemap
+ *  - no "Get the Black Card" link in the slide-out menu
+ *  - the server refuses to start a subscription, whatever keys are set
+ * Turning it on again also needs the Stripe keys (lib/stripe.ts) and Stripe's
+ * addresses in the security header (next.config.ts).
+ */
+export const MEMBERSHIPS_OPEN: boolean = false
+
+/**
  * Name + email gate in front of the Rise of a Champion photo gallery.
  * Off means the gallery is open to everyone and nothing is captured.
  */

@@ -2,6 +2,7 @@
 
 import { firestore } from '../../lib/firebase-admin'
 import { requireAdmin } from '../../lib/admin-auth'
+import { centralDay } from '../../lib/central-day'
 import { clampLimit } from '../../lib/utils'
 
 export type EventMode = 'standard' | 'free-props'
@@ -49,7 +50,7 @@ export async function getEvents(): Promise<TXMXEvent[]> {
     .orderBy('date', 'desc')
     .get()
 
-  const today = new Date().toISOString().split('T')[0]
+  const today = centralDay()
 
   const events = snapshot.docs.map((doc) => {
     const data = doc.data()
@@ -208,10 +209,8 @@ export async function getEventById(eventId: string): Promise<TXMXEvent | null> {
 export async function getActiveFightNightEvent(
   lookAheadDays = 2
 ): Promise<TXMXEvent | null> {
-  const today = new Date().toISOString().split('T')[0]
-  const cutoff = new Date(Date.now() + lookAheadDays * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .split('T')[0]
+  const today = centralDay()
+  const cutoff = centralDay(lookAheadDays)
 
   const snap = await firestore
     .collection('events')
@@ -243,7 +242,7 @@ export async function getActiveFightNightEvent(
 }
 
 export async function getUpcomingEvents(limit = 10): Promise<TXMXEvent[]> {
-  const today = new Date().toISOString().split('T')[0]
+  const today = centralDay()
   const snapshot = await firestore
     .collection('events')
     .where('date', '>=', today)

@@ -2,6 +2,9 @@ rules_version = '2';
 
 // TXMX Boxing — Firestore security rules (target: txmx database)
 //
+// Merging this file does not publish it. After the merge has deployed, publish
+// it to the `txmx` database in the Firebase console (README, Config Files).
+//
 // Pattern: clients READ public game data via onSnapshot, all WRITES go through
 // server actions using firebase-admin SDK (which bypasses these rules entirely).
 // That means client write rules can stay locked down.
@@ -9,8 +12,8 @@ rules_version = '2';
 // Authentication: signed-in users (including anonymous walk-ins) can read the
 // public game surfaces — fight night data, polls, props. Bouts and standings
 // are readable by anyone, signed in or not.
-// Per-user records (their own profile, their own pick docs) are gated to the
-// owner.
+// Per-user records (their own profile, picks, votes and check-in) are gated to
+// the owner.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -48,8 +51,11 @@ service cloud.firestore {
         allow read: if true;
       }
 
+      // Picks and votes are private: a fan reads only their own, so a listener
+      // must ask for `where("userId", "==", user.uid)`. The crowd meters show
+      // counts, which the server adds up (/api/fight-nights/{id}/pick-totals).
       match /picks/{pickId} {
-        allow read: if request.auth != null;
+        allow read: if request.auth != null && request.auth.uid == resource.data.userId;
       }
 
       match /polls/{pollId} {
@@ -57,7 +63,7 @@ service cloud.firestore {
       }
 
       match /pollVotes/{voteId} {
-        allow read: if request.auth != null;
+        allow read: if request.auth != null && request.auth.uid == resource.data.userId;
       }
 
       match /props/{propId} {
@@ -65,12 +71,14 @@ service cloud.firestore {
       }
 
       match /propPicks/{pickId} {
-        allow read: if request.auth != null;
+        allow read: if request.auth != null && request.auth.uid == resource.data.userId;
       }
 
-      // Same rule as standings: no emails are written here.
+      // Prize records carry staff notes, and no screen reads them in the
+      // browser: staff use the server SDK, and the public page gets the
+      // winners' names and prizes from the server.
       match /prizes/{prizeId} {
-        allow read: if request.auth != null;
+        allow read: if false;
       }
 
       // Check-in records: a user can read only their own. Admins use the
