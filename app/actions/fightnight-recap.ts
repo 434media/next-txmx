@@ -7,6 +7,7 @@ import { getFightNight } from './fightnight'
 import { type FightNightStanding } from './fightnight-standings'
 import { getStandingsWithEmails, getPrizesWithEmails } from '../../lib/server/fan-emails'
 import { assertEmailSent } from '../../lib/email-send-result'
+import { orderByPrize } from '../../lib/prize-places'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 const EMAIL_FROM = 'Marcos Resendez <noreply@send.434media.com>'
@@ -43,12 +44,13 @@ export async function sendFightNightRecap(
     return { sent: 0, skipped: 0, errors: 0, firstError: 'Fight night not found' }
   }
 
-  const standings = await getStandingsWithEmails(fightNightId, { limit: 1000 })
-  if (standings.length === 0) {
+  const board = await getStandingsWithEmails(fightNightId, { limit: 1000 })
+  if (board.length === 0) {
     return { sent: 0, skipped: 0, errors: 0 }
   }
 
   const prizes = await getPrizesWithEmails(fightNightId)
+  const standings = orderByPrize(board, prizes)
   const prizesByUser = new Map(prizes.map((p) => [p.userId, p]))
 
   const top3 = standings.slice(0, 3).map((s, i) => ({
@@ -148,8 +150,11 @@ export async function getRecapEmailPreview(
     return '<p style="font-family:sans-serif;padding:24px">Fight night not found.</p>'
   }
 
-  const standings = await getStandingsWithEmails(fightNightId, { limit: 3 })
   const prizes = await getPrizesWithEmails(fightNightId)
+  const standings = orderByPrize(
+    await getStandingsWithEmails(fightNightId, { limit: 1000 }),
+    prizes
+  )
   const prizesByUser = new Map(prizes.map((p) => [p.userId, p]))
 
   const top3 = standings.length
