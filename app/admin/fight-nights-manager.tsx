@@ -42,6 +42,7 @@ import {
   notifyFightNightWinners,
   type FightNightPrize,
 } from "../actions/fightnight-prizes"
+import type { PrizeTie } from "../../lib/prize-places"
 import { sendFightNightRecap, getRecapEmailPreview } from "../actions/fightnight-recap"
 import {
   type FightNightPoll,
@@ -998,27 +999,31 @@ function PropsPanel({ fightNight }: { fightNight: FightNight }) {
   }
 
   async function handleLock(propId: string) {
-    await updatePropStatus(fightNight.id, propId, "locked")
+    const res = await updatePropStatus(fightNight.id, propId, "locked")
+    if (!res.success) alert(res.error)
     await load()
   }
 
   async function handleUnlock(propId: string, boutNumber: number | null) {
     const warning = boutNumber
       ? `Reopen this prop for picking? Fans can pick again. Note: this prop is tied to bout #${boutNumber} — if that bout is already live, it will auto-relock the next time the bout starts.`
-      : "Reopen this prop for picking? Fans can pick again until you lock it manually."
+      : "Reopen this prop for picking? Fans can pick again until the first bell."
     if (!confirm(warning)) return
-    await updatePropStatus(fightNight.id, propId, "open")
+    const res = await updatePropStatus(fightNight.id, propId, "open")
+    if (!res.success) alert(res.error)
     await load()
   }
 
   async function handleSettle(propId: string, optionId: string) {
-    await settleProp(fightNight.id, propId, optionId)
+    const res = await settleProp(fightNight.id, propId, optionId)
+    if (!res.success) alert(res.error)
     await load()
   }
 
   async function handleVoid(propId: string) {
     if (!confirm("Void this prop? No points will be awarded.")) return
-    await voidProp(fightNight.id, propId)
+    const res = await voidProp(fightNight.id, propId)
+    if (!res.success) alert(res.error)
     await load()
   }
 
@@ -2834,7 +2839,7 @@ function LivePanel({ fightNight }: { fightNight: FightNight }) {
   async function handleReopen(boutNumber: number) {
     if (
       !confirm(
-        `Reopen bout #${boutNumber}? This unsettles every pick on the bout and reverses any points that were awarded. Push notifications already sent are NOT recalled.`
+        `Reopen bout #${boutNumber} to correct its result? Every pick on the bout is unsettled and any points awarded are taken back. The bout goes back to live, and picks and props stay closed to fans. Push notifications already sent are NOT recalled.`
       )
     )
       return
@@ -3357,6 +3362,53 @@ function WinnerButtons({
 
 // ── Prizes Panel ──────────────────────────────────────────
 
+/** Fans level on points for a prize place: staff choose who takes each one. */
+function TieDecision({
+  tie,
+  choice,
+  onChoose,
+}: {
+  tie: PrizeTie
+  choice: Record<number, string>
+  onChoose: (choice: Record<number, string>) => void
+}) {
+  return (
+    <div role="alert" className="border border-amber-300 bg-amber-50 rounded-md p-3 mb-3">
+      <p className="text-[12px] font-bold text-gray-900">
+        {tie.fans.length} fans are tied on {tie.points.toLocaleString()} pts for{" "}
+        {tie.places.map((p) => `#${p}`).join(" and ")}
+      </p>
+      <p className="text-[11px] text-gray-700 leading-relaxed mt-0.5 mb-2">
+        Nothing has been awarded. Choose who takes each place, then award again.
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {tie.places.map((place) => (
+          <label key={place}>
+            <span className={labelClass}>PLACE #{place}</span>
+            <select
+              value={choice[place] ?? ""}
+              onChange={(e) => onChoose({ ...choice, [place]: e.target.value })}
+              className={inputClass}
+            >
+              <option value="">Choose a fan</option>
+              {tie.fans.map((fan) => (
+                <option
+                  key={fan.userId}
+                  value={fan.userId}
+                  disabled={tie.places.some((p) => p !== place && choice[p] === fan.userId)}
+                >
+                  {fan.displayName || "Anonymous"} · {fan.picksWon} of {fan.picksMade} picks won ·{" "}
+                  {fan.userId.slice(-4)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function PrizesPanel({ fightNight }: { fightNight: FightNight }) {
   const { user: adminUser } = useAdminAuth()
   const [prizes, setPrizes] = useState<FightNightPrize[]>([])
@@ -3364,6 +3416,9 @@ function PrizesPanel({ fightNight }: { fightNight: FightNight }) {
   const [topN, setTopN] = useState(1)
   const [prizeLabel, setPrizeLabel] = useState(fightNight.prizeLabel || "BOXR Station prize")
   const [busy, setBusy] = useState(false)
+  // Ties for a prize place, and the fan staff chose for each tied place.
+  const [ties, setTies] = useState<PrizeTie[]>([])
+  const [tieChoice, setTieChoice] = useState<Record<number, string>>({})
   const [notesById, setNotesById] = useState<Record<string, string>>({})
   const [methodById, setMethodById] = useState<Record<string, string>>({})
   const [claimInstructions, setClaimInstructions] = useState(
@@ -3400,12 +3455,33 @@ function PrizesPanel({ fightNight }: { fightNight: FightNight }) {
     load()
   }, [load])
 
+  // Awarding again replaces what is already recorded; say so before it happens.
+  const claimed = prizes.filter((p) => p.status === "claimed").length
+  const replaces =
+    prizes.length === 0
+      ? ""
+      : ` This replaces the ${prizes.length} already awarded${
+          claimed > 0 ? ` (${claimed} marked claimed)` : ""
+        }; a winner who keeps the same place keeps their record.`
+
+  /** Award the top N. False when a tie needs a decision: nothing was awarded. */
+  async function award(): Promise<boolean> {
+    const tieOrder = Object.keys(tieChoice)
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map((place) => tieChoice[place])
+    const res = await awardTopFinishers(fightNight.id, { topN, prizeLabel, tieOrder })
+    setTies(res.ties)
+    if (res.ties.length > 0) return false
+    setTieChoice({})
+    return true
+  }
+
   async function handleAward() {
-    if (!confirm(`Award the top ${topN} on the leaderboard?`)) return
+    if (!confirm(`Award the top ${topN} on the leaderboard?${replaces}`)) return
     setBusy(true)
     try {
-      await awardTopFinishers(fightNight.id, { topN, prizeLabel })
-      await load()
+      if (await award()) await load()
     } finally {
       setBusy(false)
     }
@@ -3415,14 +3491,14 @@ function PrizesPanel({ fightNight }: { fightNight: FightNight }) {
   async function handleAwardAndNotify() {
     if (
       !confirm(
-        `Award the top ${topN} and email the winners now? This sends real emails via Resend.`
+        `Award the top ${topN} and email the winners now?${replaces} This sends real emails via Resend.`
       )
     )
       return
     setBusy(true)
     setNotifyResult(null)
     try {
-      await awardTopFinishers(fightNight.id, { topN, prizeLabel })
+      if (!(await award())) return
       const res = await notifyFightNightWinners(fightNight.id, claimInstructions)
       setNotifyResult(res)
       await load()
@@ -3538,7 +3614,11 @@ function PrizesPanel({ fightNight }: { fightNight: FightNight }) {
               min={1}
               max={10}
               value={topN}
-              onChange={(e) => setTopN(parseInt(e.target.value) || 1)}
+              onChange={(e) => {
+                setTopN(parseInt(e.target.value) || 1)
+                setTies([])
+                setTieChoice({})
+              }}
               className={inputClass}
             />
             <p className="text-[10px] text-gray-400 mt-1">Top {topN} on the board</p>
@@ -3555,6 +3635,9 @@ function PrizesPanel({ fightNight }: { fightNight: FightNight }) {
             <p className="text-[10px] text-gray-400 mt-1">Shown to each winner</p>
           </div>
         </div>
+        {ties.map((tie) => (
+          <TieDecision key={tie.points} tie={tie} choice={tieChoice} onChoose={setTieChoice} />
+        ))}
         <div className="flex items-center gap-2">
           <button
             onClick={handleAward}

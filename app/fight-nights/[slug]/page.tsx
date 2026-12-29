@@ -7,7 +7,8 @@ import {
   type FightNightBout,
 } from "../../actions/fightnight"
 import { getStandings } from "../../actions/fightnight-standings"
-import { getPrizes } from "../../actions/fightnight-prizes"
+import { getPrizeWinners } from "../../../lib/server/fightnight-public"
+import { orderByPrize } from "../../../lib/prize-places"
 import { generateFightNightJsonLd, toJsonLd } from "../../../lib/json-ld"
 import FightNightClient from "./fight-night-client"
 import HeroCta from "./hero-cta"
@@ -88,12 +89,12 @@ export default async function FightNightSlugPage({ params }: PageProps) {
   )
 
   // Completed nights render a static, server-rendered recap so the final
-  // results + leaderboard are visible to everyone (standings/prizes are
-  // auth-gated client-side, so we fetch them with the admin SDK here).
+  // results + leaderboard are visible to everyone. Of the prize records only
+  // the winners' names, places and prizes are read; the rest is for staff.
   if (fightNight.status === "completed") {
     const [standings, prizes] = await Promise.all([
       getStandings(fightNight.id, { limit: 50 }),
-      getPrizes(fightNight.id),
+      getPrizeWinners(fightNight.id),
     ])
     return (
       <>
@@ -101,7 +102,7 @@ export default async function FightNightSlugPage({ params }: PageProps) {
         <RecapView
           fightNight={fightNight}
           bouts={bouts}
-          standings={standings}
+          standings={orderByPrize(standings, prizes)}
           prizes={prizes}
         />
       </>

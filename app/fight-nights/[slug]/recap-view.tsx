@@ -1,7 +1,7 @@
 import Link from "next/link"
 import type { FightNight, FightNightBout } from "../../actions/fightnight"
 import type { FightNightStanding } from "../../actions/fightnight-standings"
-import type { FightNightPrize } from "../../actions/fightnight-prizes"
+import type { PrizeWinner } from "../../../lib/server/fightnight-public"
 
 function formatFullDate(dateStr: string): string {
   if (!dateStr) return ""
@@ -32,7 +32,7 @@ export default function RecapView({
   fightNight: FightNight
   bouts: FightNightBout[]
   standings: FightNightStanding[]
-  prizes: FightNightPrize[]
+  prizes: PrizeWinner[]
 }) {
   const champion = standings[0] || null
   const where = [fightNight.venue, fightNight.city].filter(Boolean).join(" · ")

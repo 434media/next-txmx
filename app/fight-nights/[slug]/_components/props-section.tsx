@@ -1,35 +1,28 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
-import { collection, onSnapshot, query } from "firebase/firestore"
-import { db } from "../../../../lib/firebase-client"
 import { useAuth } from "../../../../lib/auth-context"
 import {
   type FightNightProp,
   type FightNightPropPick,
   getProps,
-  getUserPropPicks,
+  getMyPropPicks,
   placePropPick,
 } from "../../../actions/fightnight-props"
 import Carousel from "./carousel"
+import { usePickTotals } from "./use-pick-totals"
 import { track } from "../../../../lib/analytics"
 
 interface PropsSectionProps {
   fightNightId: string
 }
 
-/** Aggregate of all picks on a single prop, used to render the crowd-
- *  stake bars on each option. */
-interface PropStake {
-  byOption: Record<string, number>
-  total: number
-}
-
 export default function PropsSection({ fightNightId }: PropsSectionProps) {
   const { user } = useAuth()
   const [props, setProps] = useState<FightNightProp[]>([])
   const [userPicks, setUserPicks] = useState<Record<string, FightNightPropPick>>({})
-  const [stakeByProp, setStakeByProp] = useState<Record<string, PropStake>>({})
+  // Crowd-stake bars: counts only, from the server.
+  const { props: stakeByProp } = usePickTotals(fightNightId)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState<string | null>(null)
   const [errorById, setErrorById] = useState<Record<string, string>>({})
@@ -43,7 +36,7 @@ export default function PropsSection({ fightNightId }: PropsSectionProps) {
     const data = await getProps(fightNightId)
     setProps(data.filter((p) => p.status !== "voided"))
     if (user) {
-      const picks = await getUserPropPicks(fightNightId, user.uid)
+      const picks = await getMyPropPicks(fightNightId, await user.getIdToken())
       const map: Record<string, FightNightPropPick> = {}
       for (const p of picks) map[p.propId] = p
       setUserPicks(map)
@@ -62,26 +55,6 @@ export default function PropsSection({ fightNightId }: PropsSectionProps) {
       cancelled = true
     }
   }, [refresh])
-
-  // Crowd-stake meter — single listener on the prop-picks collection,
-  // grouped by propId + optionId on the client. One listener for the
-  // whole tab is cheaper than per-prop subscriptions, and the data is
-  // small (one doc per fan per prop they've picked).
-  useEffect(() => {
-    const q = query(collection(db, "fightNights", fightNightId, "propPicks"))
-    const unsub = onSnapshot(q, (snap) => {
-      const next: Record<string, PropStake> = {}
-      for (const doc of snap.docs) {
-        const pick = doc.data() as FightNightPropPick
-        const stake = next[pick.propId] || { byOption: {}, total: 0 }
-        stake.byOption[pick.optionId] = (stake.byOption[pick.optionId] || 0) + 1
-        stake.total++
-        next[pick.propId] = stake
-      }
-      setStakeByProp(next)
-    })
-    return () => unsub()
-  }, [fightNightId])
 
   async function handlePick(propId: string, optionId: string) {
     if (!user) {
@@ -337,7 +310,7 @@ export default function PropsSection({ fightNightId }: PropsSectionProps) {
                       {myPick ? "Tap another to switch · " : "Tap to pick · "}
                       {prop.boutNumber
                         ? `locks when bout ${prop.boutNumber} starts.`
-                        : "locks at the bell."}
+                        : "locks at the first bell."}
                     </>
                   )}
                 </p>

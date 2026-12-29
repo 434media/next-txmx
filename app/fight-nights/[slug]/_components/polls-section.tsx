@@ -6,7 +6,7 @@ import {
   type FightNightPoll,
   getPolls,
   votePoll,
-  getUserVotesForFightNight,
+  getMyPollVotes,
 } from "../../../actions/fightnight-polls"
 import Carousel from "./carousel"
 import { track } from "../../../../lib/analytics"
@@ -33,7 +33,7 @@ export default function PollsSection({
     const data = await getPolls(fightNightId, "all")
     setPolls(data)
     if (user) {
-      const votes = await getUserVotesForFightNight(fightNightId, user.uid)
+      const votes = await getMyPollVotes(fightNightId, await user.getIdToken())
       const map: Record<string, number> = {}
       for (const v of votes) map[v.pollId] = v.optionIndex
       setUserVotes(map)

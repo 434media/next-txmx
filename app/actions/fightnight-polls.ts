@@ -40,6 +40,11 @@ function voteDocId(userId: string, pollId: string) {
   return `${userId}_${pollId}`
 }
 
+async function votesOf(fightNightId: string, userId: string): Promise<FightNightPollVote[]> {
+  const snap = await votesCol(fightNightId).where('userId', '==', userId).get()
+  return snap.docs.map((d) => d.data() as FightNightPollVote)
+}
+
 // ── Poll CRUD ──────────────────────────────────────────────
 
 export async function createPoll(
@@ -208,22 +213,22 @@ export async function votePoll(
   }
 }
 
-export async function getUserVote(
+/** The signed-in fan's own votes. The fan is whoever the ID token says. */
+export async function getMyPollVotes(
   fightNightId: string,
-  userId: string,
-  pollId: string
-): Promise<FightNightPollVote | null> {
-  if (!userId || !pollId) return null
-  const snap = await votesCol(fightNightId).doc(voteDocId(userId, pollId)).get()
-  if (!snap.exists) return null
-  return snap.data() as FightNightPollVote
+  idToken: string
+): Promise<FightNightPollVote[]> {
+  const userId = await uidFromIdToken(idToken)
+  if (!fightNightId || !userId) return []
+  return votesOf(fightNightId, userId)
 }
 
+/** One fan's votes, for staff (the player drawer). */
 export async function getUserVotesForFightNight(
   fightNightId: string,
   userId: string
 ): Promise<FightNightPollVote[]> {
-  if (!userId) return []
-  const snap = await votesCol(fightNightId).where('userId', '==', userId).get()
-  return snap.docs.map((d) => d.data() as FightNightPollVote)
+  await requireAdmin()
+  if (!fightNightId || !userId) return []
+  return votesOf(fightNightId, userId)
 }

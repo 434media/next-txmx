@@ -10,8 +10,9 @@ import { clampLimit } from '../../lib/utils'
  * an all-time board with one cheap `orderBy('points','desc')` query (no fan-out
  * read across subcollections, no composite index).
  *
- * It is kept live by {@link bumpSeasonStanding}, called from the per-event
- * standings writers at settlement time. If it ever drifts, {@link rebuildSeasonStandings}
+ * Points are written together with the per-event standing, in one transaction
+ * (lib/server/fightnight-settlement.ts); picks made and nights played by
+ * {@link bumpSeasonStanding}. If it ever drifts, {@link rebuildSeasonStandings}
  * recomputes the whole collection from the per-event source of truth.
  */
 export interface SeasonStanding {
