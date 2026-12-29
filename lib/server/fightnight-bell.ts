@@ -37,9 +37,11 @@ export async function firstBellHasRung(
  */
 export async function openPropsClosedByBell(
   fightNightId: string,
-  boutNumber?: number
+  boutNumber?: number,
+  tx?: FirebaseFirestore.Transaction
 ): Promise<FirebaseFirestore.DocumentReference[]> {
-  const open = await nightRef(fightNightId).collection('props').where('status', '==', 'open').get()
+  const openProps = nightRef(fightNightId).collection('props').where('status', '==', 'open')
+  const open = await (tx ? tx.get(openProps) : openProps.get())
   return open.docs
     .filter((d) => {
       const tiedTo = d.get('boutNumber')

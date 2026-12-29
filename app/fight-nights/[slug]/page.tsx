@@ -8,6 +8,7 @@ import {
 } from "../../actions/fightnight"
 import { getStandings } from "../../actions/fightnight-standings"
 import { getPrizeWinners } from "../../../lib/server/fightnight-public"
+import { orderByPrize } from "../../../lib/prize-places"
 import { generateFightNightJsonLd, toJsonLd } from "../../../lib/json-ld"
 import FightNightClient from "./fight-night-client"
 import HeroCta from "./hero-cta"
@@ -101,7 +102,7 @@ export default async function FightNightSlugPage({ params }: PageProps) {
         <RecapView
           fightNight={fightNight}
           bouts={bouts}
-          standings={standings}
+          standings={orderByPrize(standings, prizes)}
           prizes={prizes}
         />
       </>

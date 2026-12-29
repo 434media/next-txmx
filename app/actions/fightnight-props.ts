@@ -3,12 +3,10 @@
 import { firestore } from '../../lib/firebase-admin'
 import { uidFromIdToken } from '../../lib/fan-auth'
 import { requireAdmin } from '../../lib/admin-auth'
-import {
-  incrementStandingPoints,
-  incrementPicksMade,
-} from '../../lib/server/fightnight-standings'
+import { incrementPicksMade } from '../../lib/server/fightnight-standings'
 import { firstBellHasRung } from '../../lib/server/fightnight-bell'
-import { DEFAULT_PROP_POINTS, UNDERDOG_MULTIPLIER } from '../../lib/scoring'
+import { settlePropPicks } from '../../lib/server/fightnight-settlement'
+import { DEFAULT_PROP_POINTS } from '../../lib/scoring'
 
 // ── Types ────────────────────────────────────────────────
 
@@ -140,21 +138,21 @@ export async function updatePropStatus(
 ): Promise<{ success: boolean; error?: string }> {
   await requireAdmin()
   const ref = propsCol(fightNightId).doc(propId)
-  if (status === 'open') {
-    const snap = await ref.get()
+  return firestore.runTransaction(async (tx) => {
+    const snap = await tx.get(ref)
     if (!snap.exists) return { success: false, error: 'Prop not found' }
-    if (mapProp(snap).boutNumber === null && (await firstBellHasRung(fightNightId))) {
+    const prop = mapProp(snap)
+    // Its points are paid, so the answer stands.
+    if (prop.status === 'settled') return { success: false, error: 'This prop is already settled.' }
+    if (status === 'open' && prop.boutNumber === null && (await firstBellHasRung(fightNightId, tx))) {
       return {
         success: false,
         error: 'This prop is about the whole night, so it stays locked after the first bell.',
       }
     }
-  }
-  await ref.update({
-    status,
-    updatedAt: new Date().toISOString(),
+    tx.update(ref, { status, updatedAt: new Date().toISOString() })
+    return { success: true }
   })
-  return { success: true }
 }
 
 /**
@@ -358,8 +356,9 @@ export async function getUserPropPicks(
 // ── Settle ─────────────────────────────────────────────────
 
 /**
- * Settle a prop by marking the correct option. Awards points to every user
- * who picked correctly, increments their standing.
+ * Settle a prop by marking the correct option: its picks settle and the points
+ * land on both boards, in one step (lib/server/fightnight-settlement.ts).
+ * Settling it again with the same answer changes nothing.
  */
 export async function settleProp(
   fightNightId: string,
@@ -375,83 +374,14 @@ export async function settleProp(
   if (!fightNightId || !propId) {
     return { success: false, settled: 0, winners: 0, error: 'Missing args' }
   }
-
-  const propRef = propsCol(fightNightId).doc(propId)
-  const propSnap = await propRef.get()
-  if (!propSnap.exists) {
-    return { success: false, settled: 0, winners: 0, error: 'Prop not found' }
-  }
-  const prop = mapProp(propSnap)
-  if (prop.status === 'settled') {
-    return { success: false, settled: 0, winners: 0, error: 'Already settled' }
-  }
-  if (!prop.options.some((o) => o.id === correctOptionId)) {
-    return {
-      success: false,
-      settled: 0,
-      winners: 0,
-      error: 'correctOptionId is not a valid option',
-    }
-  }
-
-  const now = new Date().toISOString()
-  await propRef.update({
-    status: 'settled' as PropStatus,
-    correctOptionId,
-    settledAt: now,
-    updatedAt: now,
-  })
-
-  // Pull all picks
-  const picksSnap = await picksCol(fightNightId)
-    .where('propId', '==', propId)
-    .get()
-  if (picksSnap.empty) {
-    return { success: true, settled: 0, winners: 0 }
-  }
-
-  const points = prop.isUnderdog
-    ? Math.max(1, Math.floor(prop.pointsReward * UNDERDOG_MULTIPLIER))
-    : prop.pointsReward
-
-  let settled = 0
-  let winners = 0
-
-  for (const doc of picksSnap.docs) {
-    const pick = doc.data() as FightNightPropPick
-    if (pick.settled) continue
-    const won = pick.optionId === correctOptionId
-    await doc.ref.update({
-      settled: true,
-      won,
-      pointsAwarded: won ? points : 0,
-    })
-    settled++
-    if (won) {
-      winners++
-      try {
-        const userSnap = await firestore.collection('users').doc(pick.userId).get()
-        const u = userSnap.exists ? userSnap.data() : null
-        await incrementStandingPoints(fightNightId, pick.userId, points, {
-          displayName: u?.displayName || null,
-          photoURL: u?.photoURL || null,
-        })
-      } catch {
-        // Non-critical
-      }
-    }
-  }
-
-  return { success: true, settled, winners }
+  const result = await settlePropPicks(fightNightId, propId, correctOptionId)
+  if ('error' in result) return { success: false, settled: 0, winners: 0, error: result.error }
+  return { success: true, ...result }
 }
 
 export async function voidProp(
   fightNightId: string,
   propId: string
-): Promise<void> {
-  await requireAdmin()
-  await propsCol(fightNightId).doc(propId).update({
-    status: 'voided' as PropStatus,
-    updatedAt: new Date().toISOString(),
-  })
+): Promise<{ success: boolean; error?: string }> {
+  return updatePropStatus(fightNightId, propId, 'voided')
 }
