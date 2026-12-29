@@ -2,6 +2,7 @@
 
 import { firestore } from '../../lib/firebase-admin'
 import { requireAdmin } from '../../lib/admin-auth'
+import { centralDay } from '../../lib/central-day'
 import { clampLimit } from '../../lib/utils'
 import { httpsImageUrl } from '../../lib/safe-image-url'
 
@@ -268,7 +269,7 @@ export async function getFightNightBySlug(slug: string): Promise<FightNight | nu
  * separately as the "featured" night on the hub.)
  */
 export async function getUpcomingFightNights(): Promise<FightNight[]> {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = centralDay()
   const all = await getFightNights()
   return all
     .filter((d) => d.status === 'announced' && !!d.date && d.date >= today)
@@ -320,10 +321,8 @@ export async function backfillFightNightSlugs(): Promise<{ updated: number }> {
  * the admin is working on.
  */
 export async function getActiveFightNight(): Promise<FightNight | null> {
-  const today = new Date().toISOString().slice(0, 10)
-  const sevenDays = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10)
+  const today = centralDay()
+  const sevenDays = centralDay(7)
 
   const snap = await firestore
     .collection('fightNights')

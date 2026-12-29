@@ -12,6 +12,7 @@ import {
 // `auth` is the staff sign-in (lib/firebase-client.ts); `db` is used only for
 // public reads (bouts, standings), which need no fan sign-in.
 import { staffAuth as auth, db } from "../../lib/firebase-client"
+import { centralDay } from "../../lib/central-day"
 import {
   type FightNight,
   type FightNightStatus,
@@ -314,7 +315,7 @@ export default function FightNightsManager() {
       const fn = await createFightNight({
         title: "New Fight Night",
         subtitle: "TXMX Boxing presents",
-        date: new Date().toISOString().slice(0, 10),
+        date: centralDay(),
       })
       await load()
       setSelectedId(fn.id)
